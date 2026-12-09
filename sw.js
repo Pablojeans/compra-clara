@@ -1,5 +1,5 @@
 // Guarda o app no celular para funcionar sem internet dentro do mercado.
-const VERSION = 'cc-v3';
+const VERSION = 'cc-v4';
 const SHELL = [
   './', './index.html', './css/app.css', './manifest.webmanifest',
   './js/app.js', './js/store.js', './js/seed.js', './js/pricing.js', './js/tagparser.js', './js/camera.js',
@@ -9,7 +9,7 @@ const SHELL = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -28,8 +28,8 @@ self.addEventListener('fetch', (e) => {
     })));
     return;
   }
-  // Código do app: rede primeiro (pega atualizações), cache se estiver offline
-  e.respondWith(fetch(e.request).then((res) => {
+  // Código do app: rede primeiro, sem cache do navegador (pega atualizações na hora); cache se estiver offline
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then((res) => {
     if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(e.request, copy)); }
     return res;
   }).catch(() => caches.match(e.request).then((hit) => hit || caches.match('./index.html'))));

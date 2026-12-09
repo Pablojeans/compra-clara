@@ -19,6 +19,7 @@ const ICON = {
   pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
 };
 
+const APP_VERSION = '4';
 let tab = 'inicio';
 
 // ================= Navegação =================
@@ -274,7 +275,7 @@ function viewCatalogo() {
     }).join('')}</ul></div>`).join('') || '<p class="empty">Nada encontrado.</p>'}
   <div class="card" style="margin-top:20px">
     <h2>Seus dados</h2>
-    <p class="sub">Ficam só neste celular. Faça uma cópia de vez em quando.</p>
+    <p class="sub">Ficam só neste celular. Faça uma cópia de vez em quando. Versão do app: ${APP_VERSION}.</p>
     <div class="row"><button class="btn" data-act="export">Salvar cópia</button>
     <label class="btn">Restaurar cópia<input type="file" id="import" accept="application/json" hidden></label></div>
   </div>`;
@@ -853,6 +854,12 @@ $('#cam-shutter').addEventListener('click', async () => {
 });
 
 // ================= Início =================
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => reg.update()).catch(() => {});
+  // Quando uma versão nova assume, recarrega uma vez para usá-la
+  let reloaded = false;
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
+}
 if (S.currentTrip()) tab = 'compra';
 go(tab);
