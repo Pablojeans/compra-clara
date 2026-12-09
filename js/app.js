@@ -38,6 +38,7 @@ function render() {
   if (tab === 'compra') v.innerHTML = viewCompra();
   if (tab === 'precos') v.innerHTML = viewPrecos();
   if (tab === 'catalogo') v.innerHTML = viewCatalogo();
+  if (tab === 'agenda') v.innerHTML = viewAgenda();
   bind(v);
 }
 
@@ -57,6 +58,8 @@ function viewInicio() {
   <h1>Visão do mês</h1>
   <p class="sub">${curTrips.length} ida(s) ao mercado · ${itemsCount} itens</p>
 
+  ${(() => { const np = S.nextPlan(); return np && !trip ? `<div class="card tap" data-plan="${np.id}" style="border-color:var(--navy)"><small class="badge">Próxima ida</small>
+      <div class="row between" style="margin-top:6px"><div><h2>${esc(np.store)}</h2><span class="sub">${esc(planWhen(np))}</span></div>${np.budget ? `<b>${fmt(np.budget)}</b>` : ''}</div></div>` : ''; })()}
   ${trip ? `
     <div class="card tap" data-go="compra" style="border-color:var(--olive)">
       <div class="row between"><div><small class="badge">Compra em andamento</small><h2 style="margin-top:6px">${esc(trip.store)}</h2>
@@ -200,9 +203,35 @@ function viewPrecos() {
   }
   rows.sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
 
+  const stats = S.monthStats(6);
+  const sp = S.samePeriod();
+  const tlist = S.tripsByDate().slice(0, 15);
+  const spDiff = round2(sp.cur - sp.prev);
+
   return `
-  <h1>Preços e comparação</h1>
-  <p class="sub">Como seus gastos e os preços mudaram de um mês para o outro.</p>
+  <h1>Comparar</h1>
+  <p class="sub">Meses inteiros, idas ao mercado e preços de cada produto.</p>
+
+  <div class="card">
+    <h2>Mês a mês</h2>
+    <p class="sub">Cada linha é o mês inteiro</p>
+    <table class="cmp"><tr><th>Mês</th><th>Idas</th><th>Itens</th><th>Total</th><th>Var.</th></tr>
+    ${stats.slice().reverse().map((m, i, arr) => { const p = arr[i + 1]; const d = p && p.total ? (m.total - p.total) / p.total : null;
+      return `<tr><td>${MONTHS[m.date.getMonth()]}/${String(m.date.getFullYear()).slice(2)}</td><td>${m.trips}</td><td>${m.items}</td><td><b>${fmt(m.total)}</b></td><td class="${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d == null || !m.total ? '—' : (d > 0 ? '▲' : '▼') + ' ' + Math.abs(d * 100).toFixed(0) + '%'}</td></tr>`; }).join('')}
+    </table>
+    <p class="sub" style="margin:12px 0 0">Até o dia ${sp.day}: este mês <b>${fmt(sp.cur)}</b> × mês passado <b>${fmt(sp.prev)}</b>
+      ${sp.prev ? `<span class="${spDiff > 0 ? 'up' : 'down'}">(${spDiff > 0 ? '+' : ''}${fmt(spDiff)})</span>` : ''}</p>
+  </div>
+
+  <div class="card">
+    <h2>Idas ao mercado</h2>
+    <p class="sub">Diferença para a ida anterior no mesmo mercado. Toque para comparar item a item.</p>
+    ${tlist.length ? `<ul class="list">${tlist.map((t, i) => { const prev = prevSameStore(t); const d = prev ? round2(S.tripSpent(t) - S.tripSpent(prev)) : null;
+      return `<li class="tap" data-cmp="${t.id}"><div class="grow"><div class="name">${esc(t.store)}</div><div class="meta">${dateBR(t.startedAt)} · ${t.items.length} itens</div></div>
+      <div style="text-align:right"><div class="price">${fmt(S.tripSpent(t))}</div>${d != null ? `<div class="meta ${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : ''}${fmt(d)} vs ${dateBR(prev.startedAt)}</div>` : '<div class="meta">primeira neste mercado</div>'}</div></li>`; }).join('')}</ul>`
+      : '<p class="empty">As idas aparecem aqui conforme você registra compras.</p>'}
+  </div>
+
   <div class="card">
     <h2>Por categoria</h2>
     <p class="sub">${MONTHS[prev.date.getMonth()]} × ${MONTHS[cur.date.getMonth()]}</p>
@@ -256,6 +285,10 @@ function bind(v) {
   $$('[data-go]', v).forEach((el) => el.addEventListener('click', () => go(el.dataset.go)));
   $$('[data-trip]', v).forEach((el) => el.addEventListener('click', () => openTripSheet(el.dataset.trip)));
   $$('[data-hist]', v).forEach((el) => el.addEventListener('click', () => openHistory(el.dataset.hist)));
+  $$('[data-plan]', v).forEach((el) => el.addEventListener('click', () => openPlanSheet(el.dataset.plan)));
+  $$('[data-day]', v).forEach((el) => el.addEventListener('click', () => { calSel = el.dataset.day; render(); }));
+  $$('[data-cal]', v).forEach((el) => el.addEventListener('click', () => { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + Number(el.dataset.cal), 1); render(); }));
+  $$('[data-cmp]', v).forEach((el) => el.addEventListener('click', () => openCompareSheet(el.dataset.cmp)));
   $$('[data-prod]', v).forEach((el) => el.addEventListener('click', () => openProductSheet(el.dataset.prod)));
   $$('[data-edit]', v).forEach((el) => el.addEventListener('click', () => {
     const t = S.currentTrip(); const it = t.items.find((x) => x.id === el.dataset.edit);
@@ -287,7 +320,10 @@ function action(a) {
   if (a === 'start') {
     const store = $('#n-store').value;
     if (!store.trim()) { $('#n-store').focus(); return; }
-    S.startTrip({ store, budget: num($('#n-budget').value) });
+    const nt = S.startTrip({ store, budget: num($('#n-budget').value) });
+    const todayPlan = startingPlan || S.plans().find((p) => !p.doneTripId && p.date === S.ymd(new Date()))?.id;
+    if (todayPlan) S.updatePlan(todayPlan, { doneTripId: nt.id });
+    startingPlan = null;
     Cam.warmUpOCR()?.catch(() => {});
     render();
   }
@@ -301,6 +337,7 @@ function action(a) {
   if (a === 'finish') openFinishSheet(t);
   if (a === 'cancel-trip') { if (confirm('Descartar esta compra e todos os itens dela?')) { S.deleteTrip(t.id); render(); } }
   if (a === 'new-product') openProductSheet(null);
+  if (a === 'new-plan') openPlanSheet(null, calSel);
   if (a === 'export') {
     const blob = new Blob([S.exportJSON()], { type: 'application/json' });
     const a2 = document.createElement('a');
@@ -485,6 +522,7 @@ function openTripSheet(id) {
     <div class="calc"><span>Previsto</span><b>${fmt(total)}</b></div>
     ${t.paid != null ? `<div class="calc" style="margin-top:8px;background:var(--amber-soft)"><span>Cobrado no caixa</span><b>${fmt(t.paid)}</b></div>` : ''}
     <ul class="list" style="margin-top:10px">${t.items.map((i) => `<li><div class="grow"><div class="name">${esc(i.name)}</div><div class="meta">${i.mode === 'kg' ? String(i.weight).replace('.', ',') + ' kg × ' + fmt(i.unitPrice) : i.qty + ' × ' + fmt(i.unitPrice)}${i.promo ? ' · ' + esc(promoLabel(i.promo)) : ''}</div></div><div class="price">${fmt(itemTotal(i))}</div></li>`).join('')}</ul>
+    ${S.trips().length > 1 ? '<button class="btn block" id="t-cmp" style="margin-top:14px">Comparar com outra ida</button>' : ''}
     <div class="foot">
       <button class="btn danger" id="t-del">Apagar</button>
       ${t.closedAt ? '<button class="btn" id="t-reopen">Reabrir para editar</button>' : '<button class="btn primary" id="t-open">Continuar compra</button>'}
@@ -495,6 +533,46 @@ function openTripSheet(id) {
       S.reopenTrip(t.id); closeSheet(); go('compra');
     });
     $('#t-open', sh)?.addEventListener('click', () => { closeSheet(); go('compra'); });
+    $('#t-cmp', sh)?.addEventListener('click', () => openCompareSheet(t.id));
+  });
+}
+
+function prevSameStore(t) {
+  return S.tripsByDate().find((x) => x.id !== t.id && normalize(x.store) === normalize(t.store) && S.tripDate(x) < S.tripDate(t)) || null;
+}
+
+function openCompareSheet(idA, idB) {
+  const all = S.tripsByDate();
+  const a = all.find((t) => t.id === idA); if (!a) return;
+  const others = all.filter((t) => t.id !== a.id);
+  if (!others.length) { toast('Registre outra ida para poder comparar.'); return; }
+  // Padrão: a ida anterior a esta; se não houver, a mais próxima
+  const b = others.find((t) => t.id === idB) || prevSameStore(a) || others.find((t) => S.tripDate(t) < S.tripDate(a)) || others[0];
+  const c = S.compareTrips(a, b);
+  const label = (t) => `${t.store} · ${dateBR(t.startedAt)} · ${fmt(S.tripSpent(t))}`;
+  const unit = (r) => (r.mode === 'kg' ? '/kg' : '');
+  const rows = (list, cls) => list.map((r) => `<li><div class="grow"><div class="name">${esc(r.name)}</div><div class="meta">${fmt(r.b)}${unit(r)} → ${fmt(r.a)}${unit(r)}</div></div><div class="price ${cls}">${r.diff > 0 ? '+' : ''}${fmt(r.diff)} <small>(${r.pct > 0 ? '+' : ''}${(r.pct * 100).toFixed(0)}%)</small></div></li>`).join('');
+  const only = (list) => list.map((r) => `<li><div class="grow"><div class="name">${esc(r.name)}</div><div class="meta">${r.mode === 'kg' ? String(round2(r.weight)).replace('.', ',') + ' kg' : r.qty + ' un'}</div></div><div class="price">${fmt(r.total)}</div></li>`).join('');
+  openSheet(`
+    <h3>Comparar idas</h3>
+    <label class="f">Esta ida</label>
+    <select id="c-a" class="input">${all.map((t) => `<option value="${t.id}" ${t.id === a.id ? 'selected' : ''}>${esc(label(t))}</option>`).join('')}</select>
+    <label class="f">Comparar com</label>
+    <select id="c-b" class="input">${others.map((t) => `<option value="${t.id}" ${t.id === b.id ? 'selected' : ''}>${esc(label(t))}</option>`).join('')}</select>
+    <div class="grid2" style="margin-top:14px">
+      <div class="card stat hl"><small>Esta ida</small><b>${fmt(c.ta)}</b><span>${c.itemsA} itens</span></div>
+      <div class="card stat"><small>Outra ida</small><b>${fmt(c.tb)}</b><span>${c.itemsB} itens</span></div>
+    </div>
+    <div class="calc" style="margin-top:0"><span>Diferença</span><b class="${c.diff > 0 ? 'up' : 'down'}">${c.diff > 0 ? '+' : ''}${fmt(c.diff)}</b></div>
+    <p class="sub" style="margin-top:8px">Preço de ${c.up.length + c.down.length + c.same.length} produto(s) comprados nas duas: ${c.up.length} subiram, ${c.down.length} baixaram, ${c.same.length} iguais.</p>
+    ${c.up.length ? `<h2 style="margin-top:14px">Ficaram mais caros</h2><ul class="list">${rows(c.up, 'up')}</ul>` : ''}
+    ${c.down.length ? `<h2 style="margin-top:14px">Ficaram mais baratos</h2><ul class="list">${rows(c.down, 'down')}</ul>` : ''}
+    ${c.onlyA.length ? `<h2 style="margin-top:14px">Só nesta ida</h2><ul class="list">${only(c.onlyA)}</ul>` : ''}
+    ${c.onlyB.length ? `<h2 style="margin-top:14px">Só na outra ida</h2><ul class="list">${only(c.onlyB)}</ul>` : ''}
+    <div class="foot"><span></span><button class="btn" id="c-ok">Fechar</button></div>`, (sh) => {
+    $('#c-ok', sh).addEventListener('click', closeSheet);
+    $('#c-a', sh).addEventListener('change', (e) => openCompareSheet(e.target.value));
+    $('#c-b', sh).addEventListener('change', (e) => openCompareSheet(a.id, e.target.value));
   });
 }
 
@@ -525,6 +603,115 @@ function openProductSheet(pid) {
       const patch = { name, category: $('#p-cat', sh).value, mode: $('#p-mode .on', sh).dataset.m };
       if (p) S.updateProduct(p.id, patch); else S.addProduct(patch);
       closeSheet(); render();
+    });
+  });
+}
+
+
+// ================= Agenda =================
+const WEEK = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+let calMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+let calSel = S.ymd(new Date());
+let startingPlan = null;
+const parseYMD = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+function planWhen(p) {
+  const d = parseYMD(p.date);
+  const today = S.ymd(new Date()), tomorrow = S.ymd(new Date(Date.now() + 864e5));
+  const dia = p.date === today ? 'Hoje' : p.date === tomorrow ? 'Amanhã' : d.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' });
+  return dia + (p.time ? ' às ' + p.time : '');
+}
+
+function viewAgenda() {
+  const y = calMonth.getFullYear(), m = calMonth.getMonth();
+  const first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate();
+  const today = S.ymd(new Date());
+  const planDays = new Set(S.plans().map((p) => p.date));
+  const tripDays = new Set(S.trips().map((t) => S.ymd(S.tripDate(t))));
+  const cells = [];
+  for (let i = 0; i < first.getDay(); i++) cells.push('<span></span>');
+  for (let d = 1; d <= days; d++) {
+    const k = S.ymd(new Date(y, m, d));
+    cells.push(`<button class="day ${k === today ? 'today' : ''} ${k === calSel ? 'sel' : ''}" data-day="${k}">${d}
+      <span class="dots">${planDays.has(k) ? '<i class="pl"></i>' : ''}${tripDays.has(k) ? '<i class="tr"></i>' : ''}</span></button>`);
+  }
+  const selPlans = S.plans().filter((p) => p.date === calSel).sort((a, b) => a.time.localeCompare(b.time));
+  const selTrips = S.trips().filter((t) => S.ymd(S.tripDate(t)) === calSel);
+  const upcoming = S.plans().filter((p) => !p.doneTripId && p.date >= today).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).slice(0, 6);
+  return `
+  <h1>Agenda</h1>
+  <p class="sub">Planeje as idas ao mercado. Toque num dia para agendar.</p>
+  <div class="card">
+    <div class="row between"><button class="btn" data-cal="-1" aria-label="Mês anterior">‹</button>
+      <h2>${((m) => m[0].toUpperCase() + m.slice(1))(calMonth.toLocaleDateString('pt-BR', { month: 'long' }))} ${y}</h2>
+      <button class="btn" data-cal="1" aria-label="Próximo mês">›</button></div>
+    <div class="cal">${WEEK.map((w) => `<b>${w}</b>`).join('')}${cells.join('')}</div>
+    <p class="sub" style="margin:10px 0 0"><i class="lg pl"></i> agendada &nbsp; <i class="lg tr"></i> compra feita</p>
+  </div>
+  <div class="card">
+    <div class="row between"><h2>${esc(parseYMD(calSel).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' }))}</h2></div>
+    ${selPlans.length || selTrips.length ? `<ul class="list">
+      ${selPlans.map((p) => `<li class="tap" data-plan="${p.id}"><div class="grow"><div class="name">${esc(p.store)} ${p.doneTripId ? '<span class="badge">feita</span>' : ''}</div><div class="meta">${p.time || 'sem horário'}${p.note ? ' · ' + esc(p.note) : ''}</div></div><div class="price">${p.budget ? fmt(p.budget) : ''}</div></li>`).join('')}
+      ${selTrips.map((t) => `<li class="tap" data-trip="${t.id}"><div class="grow"><div class="name">${esc(t.store)} <span class="badge warn">compra</span></div><div class="meta">${timeBR(t.startedAt)} · ${t.items.length} itens</div></div><div class="price">${fmt(S.tripSpent(t))}</div></li>`).join('')}
+    </ul>` : '<p class="empty">Nada neste dia.</p>'}
+    <button class="btn primary block" data-act="new-plan" style="margin-top:8px">+ Agendar ida neste dia</button>
+  </div>
+  <div class="card">
+    <h2>Próximas idas</h2>
+    ${upcoming.length ? `<ul class="list">${upcoming.map((p) => `<li class="tap" data-plan="${p.id}"><div class="grow"><div class="name">${esc(p.store)}</div><div class="meta">${esc(planWhen(p))}</div></div><div class="price">${p.budget ? fmt(p.budget) : ''}</div></li>`).join('')}</ul>` : '<p class="empty">Nenhuma ida agendada.</p>'}
+  </div>`;
+}
+
+function icsFor(p) {
+  const d = p.date.replace(/-/g, '');
+  const t = (p.time || '09:00').replace(':', '') + '00';
+  const pad = (n) => String(n).padStart(2, '0');
+  const [hh, mm] = (p.time || '09:00').split(':').map(Number);
+  const end = `${pad((hh + 1) % 24)}${pad(mm)}00`;
+  const escI = (s) => String(s).replace(/[\\,;]/g, (c) => '\\' + c).replace(/\n/g, '\\n');
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Compra Clara//PT', 'BEGIN:VEVENT', `UID:${p.id}@compra-clara`,
+    `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`, `DTSTART:${d}T${t}`, `DTEND:${d}T${end}`,
+    `SUMMARY:${escI('Mercado: ' + p.store)}`, `DESCRIPTION:${escI((p.budget ? 'Orçamento ' + fmt(p.budget) + '. ' : '') + (p.note || ''))}`,
+    'BEGIN:VALARM', 'TRIGGER:-PT1H', 'ACTION:DISPLAY', 'DESCRIPTION:Ida ao mercado', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+}
+
+function openPlanSheet(id, date) {
+  const p = id ? S.plans().find((x) => x.id === id) : null;
+  const st = S.data().settings;
+  const stores = [...new Set([...S.trips().map((x) => x.store), ...S.plans().map((x) => x.store)])];
+  openSheet(`
+    <h3>${p ? 'Ida agendada' : 'Agendar ida ao mercado'}</h3>
+    <div class="f-row">
+      <div><label class="f">Dia</label><input id="pl-date" type="date" class="input" value="${esc(p?.date || date || S.ymd(new Date()))}"></div>
+      <div><label class="f">Horário</label><input id="pl-time" type="time" class="input" value="${esc(p?.time || '')}"></div>
+    </div>
+    <label class="f">Supermercado</label>
+    <input id="pl-store" class="input" list="pl-stores" value="${esc(p?.store || st.lastStore || '')}" placeholder="Ex.: Mar Vermelho">
+    <datalist id="pl-stores">${stores.map((s) => `<option value="${esc(s)}">`).join('')}</datalist>
+    <label class="f">Orçamento (opcional)</label>
+    <input id="pl-budget" class="input" inputmode="decimal" placeholder="R$ 0,00" value="${p?.budget ? numIn(p.budget) : (st.defaultBudget ? numIn(st.defaultBudget) : '')}">
+    <label class="f">Anotação (opcional)</label>
+    <input id="pl-note" class="input" placeholder="Ex.: compra do mês, churrasco…" value="${esc(p?.note || '')}">
+    ${p ? `<button class="btn block" id="pl-ics" style="margin-top:14px">Lembrete no calendário do celular</button>
+      ${!p.doneTripId && !S.currentTrip() ? '<button class="btn olive block" id="pl-start" style="margin-top:10px">Começar esta compra agora</button>' : ''}` : ''}
+    <div class="foot">${p ? '<button class="btn danger" id="pl-del">Apagar</button>' : '<button class="btn" id="pl-cancel">Cancelar</button>'}
+      <button class="btn primary" id="pl-save">Salvar</button></div>`, (sh) => {
+    const read = () => ({ date: $('#pl-date', sh).value, time: $('#pl-time', sh).value, store: $('#pl-store', sh).value, budget: num($('#pl-budget', sh).value), note: $('#pl-note', sh).value });
+    $('#pl-cancel', sh)?.addEventListener('click', closeSheet);
+    $('#pl-del', sh)?.addEventListener('click', () => { if (confirm('Apagar esta ida agendada?')) { S.deletePlan(p.id); closeSheet(); render(); } });
+    $('#pl-save', sh).addEventListener('click', () => {
+      const r = read(); if (!r.date) { $('#pl-date', sh).focus(); return; }
+      if (p) S.updatePlan(p.id, { ...r, store: r.store.trim() || 'Mercado' }); else S.addPlan(r);
+      calSel = r.date; const d = parseYMD(r.date); calMonth = new Date(d.getFullYear(), d.getMonth(), 1);
+      closeSheet(); render(); toast(p ? 'Ida atualizada.' : 'Ida agendada.');
+    });
+    $('#pl-ics', sh)?.addEventListener('click', () => {
+      const blob = new Blob([icsFor({ ...p, ...read() })], { type: 'text/calendar' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `mercado-${p.date}.ics`; a.click();
+    });
+    $('#pl-start', sh)?.addEventListener('click', () => {
+      const r = read();
+      S.data().settings.lastStore = r.store; S.data().settings.defaultBudget = r.budget; S.save();
+      startingPlan = p.id; closeSheet(); go('compra');
     });
   });
 }

@@ -129,3 +129,70 @@ export function importJSON(text) {
   if (!Array.isArray(d.products) || !Array.isArray(d.trips)) throw new Error('Arquivo inválido');
   db = d; save();
 }
+
+// ---------- Comparações ----------
+/** Resumo de cada um dos últimos n meses (mês inteiro), do mais antigo ao atual. */
+export function monthStats(n = 6) {
+  return monthTotals(n).map((m) => {
+    const ts = db.trips.filter((t) => monthKey(tripDate(t)) === m.key);
+    const items = ts.reduce((s, t) => s + t.items.length, 0);
+    return { ...m, items, avg: ts.length ? round2(m.total / ts.length) : 0 };
+  });
+}
+
+/** Total do mês atual até hoje e do mês passado até o mesmo dia. */
+export function samePeriod() {
+  const now = new Date();
+  const day = now.getDate();
+  const sum = (y, mo) => round2(db.trips.filter((t) => { const d = tripDate(t); return d.getFullYear() === y && d.getMonth() === mo && d.getDate() <= day; })
+    .reduce((s, t) => s + tripSpent(t), 0));
+  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  return { day, cur: sum(now.getFullYear(), now.getMonth()), prev: sum(prev.getFullYear(), prev.getMonth()) };
+}
+
+/** Idas fechadas ou abertas em ordem de data, da mais nova para a mais antiga. */
+export const tripsByDate = () => [...db.trips].sort((a, b) => tripDate(b) - tripDate(a));
+
+function perProduct(t) {
+  const m = new Map();
+  for (const i of t.items) {
+    const k = i.productId || i.name;
+    const r = m.get(k) || { key: k, name: i.name, mode: i.mode, qty: 0, weight: 0, total: 0, unitPrice: i.unitPrice };
+    r.qty += i.mode === 'kg' ? 0 : i.qty; r.weight += i.mode === 'kg' ? Number(i.weight) || 0 : 0;
+    r.total = round2(r.total + itemTotal(i)); r.unitPrice = i.unitPrice;
+    m.set(k, r);
+  }
+  return m;
+}
+
+/** Compara a ida A com a ida B (B é a referência, normalmente a anterior). */
+export function compareTrips(a, b) {
+  const A = perProduct(a), B = perProduct(b);
+  const up = [], down = [], same = [], onlyA = [], onlyB = [];
+  for (const [k, ra] of A) {
+    const rb = B.get(k);
+    if (!rb) { onlyA.push(ra); continue; }
+    const d = round2(ra.unitPrice - rb.unitPrice);
+    const row = { name: ra.name, mode: ra.mode, a: ra.unitPrice, b: rb.unitPrice, diff: d, pct: rb.unitPrice ? d / rb.unitPrice : 0 };
+    (d > 0 ? up : d < 0 ? down : same).push(row);
+  }
+  for (const [k, rb] of B) if (!A.has(k)) onlyB.push(rb);
+  up.sort((x, y) => y.pct - x.pct); down.sort((x, y) => x.pct - y.pct);
+  const ta = tripSpent(a), tb = tripSpent(b);
+  return { ta, tb, diff: round2(ta - tb), itemsA: a.items.length, itemsB: b.items.length, up, down, same, onlyA, onlyB };
+}
+
+// ---------- Agenda (idas planejadas) ----------
+export const plans = () => (db.plans ||= []);
+export function addPlan({ date, time, store, budget, note }) {
+  const p = { id: uid(), date, time: time || '', store: (store || '').trim() || 'Mercado', budget: Number(budget) || 0, note: (note || '').trim(), doneTripId: null };
+  plans().push(p); save(); return p;
+}
+export function updatePlan(id, patch) { const p = plans().find((x) => x.id === id); if (p) { Object.assign(p, patch); save(); } }
+export function deletePlan(id) { db.plans = plans().filter((x) => x.id !== id); save(); }
+/** Data local AAAA-MM-DD (sem fuso UTC). */
+export const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export function nextPlan() {
+  const today = ymd(new Date());
+  return plans().filter((p) => !p.doneTripId && p.date >= today).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0] || null;
+}

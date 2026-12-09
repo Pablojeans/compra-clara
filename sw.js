@@ -1,5 +1,5 @@
 // Guarda o app no celular para funcionar sem internet dentro do mercado.
-const VERSION = 'cc-v1';
+const VERSION = 'cc-v2';
 const SHELL = [
   './', './index.html', './css/app.css', './manifest.webmanifest',
   './js/app.js', './js/store.js', './js/seed.js', './js/pricing.js', './js/tagparser.js', './js/camera.js',
