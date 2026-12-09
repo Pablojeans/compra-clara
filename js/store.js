@@ -1,5 +1,6 @@
 // Dados guardados só no celular (localStorage). Nada sai do aparelho.
-import { seedProducts } from './seed.js';
+import { seedProducts, mergeSeed } from './seed.js';
+const SEED_VERSION = 2;
 import { itemTotal, round2 } from './pricing.js';
 
 const KEY = 'compraclara.v1';
@@ -13,10 +14,11 @@ function load() {
     const raw = localStorage.getItem(KEY);
     if (raw) return migrate(JSON.parse(raw));
   } catch (e) { console.warn('dados inválidos', e); }
-  return { version: 1, products: seedProducts(), trips: [], currentTripId: null, settings: { defaultBudget: 0, lastStore: '' } };
+  return { version: 1, seedVersion: SEED_VERSION, products: seedProducts(), trips: [], currentTripId: null, settings: { defaultBudget: 0, lastStore: '' } };
 }
 function migrate(d) {
   d.products ||= []; d.trips ||= []; d.settings ||= { defaultBudget: 0, lastStore: '' };
+  if ((d.seedVersion || 1) < SEED_VERSION) { mergeSeed(d.products); d.seedVersion = SEED_VERSION; }
   return d;
 }
 export function save() { localStorage.setItem(KEY, JSON.stringify(db)); }
