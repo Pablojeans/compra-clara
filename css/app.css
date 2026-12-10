@@ -206,6 +206,7 @@ table.cmp td:first-child, table.cmp th:first-child { text-align: left; white-spa
 .welcome .slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 6px; }
 .welcome .art { width: min(62vw, 240px); aspect-ratio: 1; border-radius: 36px; display: grid; place-items: center; margin-bottom: 26px; background: var(--card); border: 1px solid var(--line); }
 .welcome .art.brand { background: none; border: 0; }
+.welcome .art.brand img { border-radius: 22%; box-shadow: 0 10px 30px rgba(18,40,63,.18), 0 0 0 1px rgba(18,40,63,.06); }
 .welcome .art svg { width: 64%; height: 64%; }
 .welcome h2 { font-size: 26px; margin: 0 0 10px; line-height: 1.15; text-wrap: balance; }
 .welcome p { color: var(--muted); font-size: 16px; line-height: 1.5; max-width: 340px; margin: 0 auto; }
