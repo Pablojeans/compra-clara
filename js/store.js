@@ -48,11 +48,20 @@ export function linkBarcode(productId, code) {
 export const trips = () => db.trips;
 export const currentTrip = () => db.trips.find((t) => t.id === db.currentTripId && !t.closedAt) || null;
 
-export function startTrip({ store, budget }) {
+export function startTrip({ store, budget, loc }) {
   const t = { id: uid(), store: store.trim() || 'Mercado', budget: Number(budget) || 0, startedAt: new Date().toISOString(), closedAt: null, paid: null, items: [] };
+  if (loc) { t.loc = { lat: loc.lat, lon: loc.lon }; rememberPlace(t.store, loc); }
   db.trips.unshift(t); db.currentTripId = t.id;
   db.settings.lastStore = t.store; if (t.budget) db.settings.defaultBudget = t.budget;
   save(); return t;
+}
+// Mercados com localização conhecida (para sugerir sem internet)
+export function places() { return db.places || (db.places = []); }
+export function rememberPlace(name, loc) {
+  const key = name.trim().toLowerCase(); if (!key || !loc) return;
+  const p = places().find((x) => x.name.toLowerCase() === key);
+  if (p) { p.lat = loc.lat; p.lon = loc.lon; } else places().push({ name: name.trim(), lat: loc.lat, lon: loc.lon });
+  save();
 }
 export function closeTrip(tripId, paid) {
   const t = db.trips.find((x) => x.id === tripId); if (!t) return;

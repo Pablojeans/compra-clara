@@ -3,6 +3,7 @@ import { CATEGORIES } from './seed.js';
 import { itemTotal, fmt, promoLabel, promoHint, round2 } from './pricing.js';
 import { parseTag, normalize } from './tagparser.js';
 import * as Cam from './camera.js';
+import * as Geo from './places.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
@@ -22,7 +23,7 @@ const ICON = {
   pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
 };
 
-const APP_VERSION = '12';
+const APP_VERSION = '13';
 let tab = 'inicio';
 
 // ================= Navegação =================
@@ -44,6 +45,49 @@ function render() {
   if (tab === 'catalogo') v.innerHTML = viewCatalogo();
   if (tab === 'agenda') v.innerHTML = viewAgenda();
   bind(v);
+  if (tab === 'compra' && !S.currentTrip() && !near.status) Geo.locationGranted().then((ok) => ok && findNearby());
+}
+
+// ================= Mercados perto =================
+const PIN = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>';
+let near = { status: '', loc: null, at: 0, list: [], err: '' };
+
+function nearHTML() {
+  if (!near.status) return `<button class="link near-btn" data-near="find">${PIN} Usar minha localização</button>`;
+  if (near.status === 'busy') return `<p class="near-msg">${PIN} Procurando mercados perto de você…</p>`;
+  if (near.status === 'erro') return `<p class="near-msg">${esc(near.err)}</p><button class="link near-btn" data-near="find">Tentar de novo</button>`;
+  const pick = near.list.find((p) => p.known || p.dist <= 150);
+  const typed = ($('#n-store')?.value || '').trim().toLowerCase();
+  const ask = pick && pick.name.toLowerCase() !== typed ? `<div class="near-ask"><div>Você está no <b>${esc(pick.name)}</b>?</div><button class="btn olive" data-near-pick="${esc(pick.name)}">Sim</button></div>` : '';
+  const others = near.list.filter((p) => p !== pick).sort((a, b) => a.dist - b.dist).slice(0, 6);
+  return `${ask}${others.length ? `<p class="near-msg">Mercados perto de você</p><div class="near-list">${others.map((p) =>
+    `<button class="near-chip" data-near-pick="${esc(p.name)}"><b>${esc(p.name)}</b><small>${Geo.fmtDist(p.dist)}${p.known ? ' · já usado' : ''}</small></button>`).join('')}</div>` : ''}
+    ${!near.list.length ? `<p class="near-msg">Nenhum mercado encontrado por perto. Digite o nome acima.</p>` : ''}
+    ${near.osmFail ? `<p class="near-msg">Sem internet para buscar outros mercados. Mostrando só os que você já usou.</p>` : ''}`;
+}
+
+function paintNear() { const box = $('#near'); if (box) { box.innerHTML = nearHTML(); bindNear(box); } }
+function bindNear(box) {
+  $$('[data-near="find"]', box).forEach((el) => el.addEventListener('click', findNearby));
+  $$('[data-near-pick]', box).forEach((el) => el.addEventListener('click', () => { $('#n-store').value = el.dataset.nearPick; paintNear(); }));
+}
+
+async function findNearby() {
+  near = { status: 'busy', loc: null, at: 0, list: [], err: '' }; paintNear();
+  let loc;
+  try { loc = await Geo.getPosition(); }
+  catch (e) {
+    near.status = 'erro';
+    near.err = e && e.code === 1 ? 'A localização está bloqueada. Libere nas permissões do navegador para este site.' : 'Não deu para pegar a localização agora.';
+    return paintNear();
+  }
+  near.loc = loc; near.at = Date.now();
+  const known = Geo.nearKnown(loc, S.places(), 300);
+  let osm = [];
+  try { osm = await Geo.fetchNearby(loc, 3000); } catch { near.osmFail = true; }
+  const names = new Set(known.map((p) => p.name.toLowerCase()));
+  near.list = [...known, ...osm.filter((p) => !names.has(p.name.toLowerCase()))];
+  near.status = 'ok'; paintNear();
 }
 
 // ================= Início =================
@@ -138,6 +182,7 @@ function viewCompra() {
       <label class="f" for="n-store">Supermercado</label>
       <input id="n-store" class="input" list="stores" value="${esc(st.lastStore)}" placeholder="Ex.: Mar Vermelho">
       <datalist id="stores">${stores.map((s) => `<option value="${esc(s)}">`).join('')}</datalist>
+      <div id="near">${nearHTML()}</div>
       <label class="f" for="n-budget">Orçamento para esta compra (opcional)</label>
       <input id="n-budget" class="input" inputmode="decimal" placeholder="R$ 0,00" value="${st.defaultBudget ? numIn(st.defaultBudget) : ''}">
       <button class="btn primary big block" data-act="start" style="margin-top:16px">Começar compra</button>
@@ -295,6 +340,7 @@ function viewCatalogo() {
 // ================= Eventos da tela =================
 function bind(v) {
   $$('[data-go]', v).forEach((el) => el.addEventListener('click', () => go(el.dataset.go)));
+  const nb = $('#near', v); if (nb) bindNear(nb);
   $$('[data-trip]', v).forEach((el) => el.addEventListener('click', () => openTripSheet(el.dataset.trip)));
   $$('[data-hist]', v).forEach((el) => el.addEventListener('click', () => openHistory(el.dataset.hist)));
   $$('[data-plan]', v).forEach((el) => el.addEventListener('click', () => openPlanSheet(el.dataset.plan)));
@@ -356,7 +402,8 @@ function action(a) {
   if (a === 'start') {
     const store = $('#n-store').value;
     if (!store.trim()) { $('#n-store').focus(); return; }
-    const nt = S.startTrip({ store, budget: num($('#n-budget').value) });
+    const loc = near.loc && Date.now() - near.at < 20 * 60000 ? near.loc : null;
+    const nt = S.startTrip({ store, budget: num($('#n-budget').value), loc });
     const todayPlan = startingPlan || S.plans().find((p) => !p.doneTripId && p.date === S.ymd(new Date()))?.id;
     if (todayPlan) S.updatePlan(todayPlan, { doneTripId: nt.id });
     startingPlan = null;

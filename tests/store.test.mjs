@@ -76,3 +76,10 @@ test('agenda: próxima ida ignora passadas e já feitas', () => {
   S.addPlan({ date: today, time: '08:00', store: 'Hoje' });
   assert.equal(S.nextPlan().store, 'Hoje');
 });
+
+test('lembra a localização do mercado ao começar a compra', async () => {
+  const S = await import('../js/store.js');
+  S.startTrip({ store: 'Mercado Teste', budget: 0, loc: { lat: -5.81, lon: -35.2 } });
+  const p = S.places().find((x) => x.name === 'Mercado Teste');
+  assert.ok(p && p.lat === -5.81);
+});
