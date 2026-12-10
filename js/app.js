@@ -19,7 +19,7 @@ const ICON = {
   pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
 };
 
-const APP_VERSION = '5';
+const APP_VERSION = '7';
 let tab = 'inicio';
 
 // ================= Navegação =================
@@ -71,7 +71,7 @@ function viewInicio() {
   <div class="grid2">
     <div class="card stat hl"><small>Gasto neste mês</small><b>${fmt(cur.total)}</b><span>${cur.trips} ida(s)</span></div>
     <div class="card stat"><small>Mês passado</small><b>${fmt(prev.total)}</b>
-      <span class="${diff > 0 ? 'up' : 'down'}">${prev.total ? (diff > 0 ? '▲ ' : '▼ ') + fmt(Math.abs(diff)) + (diff > 0 ? ' a mais' : ' a menos') : 'sem dados'}</span></div>
+      <span class="${!prev.total ? '' : diff > 0 ? 'up' : 'down'}">${prev.total ? (diff > 0 ? '▲ ' : '▼ ') + fmt(Math.abs(diff)) + (diff > 0 ? ' a mais' : ' a menos') : 'sem dados'}</span></div>
   </div>
 
   <div class="card">
@@ -747,6 +747,41 @@ function openPlanSheet(id, date) {
   });
 }
 
+// ================= Aparência e ajustes =================
+const THEME_KEY = 'compraclara.theme';
+function currentTheme() { try { return localStorage.getItem(THEME_KEY) || 'auto'; } catch { return 'auto'; } }
+function applyTheme(t) {
+  try { localStorage.setItem(THEME_KEY, t); } catch { /* */ }
+  if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t);
+}
+$('#settings-btn').addEventListener('click', () => {
+  const t = currentTheme();
+  openSheet(`
+    <h3>Ajustes</h3>
+    <label class="f">Aparência</label>
+    <div class="toggle theme-seg" id="th">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, l]) => `<button data-th="${k}" class="${t === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <p class="sub" style="margin-top:8px">Automático segue o modo claro ou escuro do celular.</p>
+    <button class="btn block" id="st-welcome" style="margin-top:10px">Ver a apresentação de novo</button>
+    <p class="sub" style="margin-top:14px;text-align:center">Compra Clara · versão ${APP_VERSION}</p>
+    <div class="foot"><span></span><button class="btn primary" id="st-ok">Fechar</button></div>`, (sh) => {
+    $$('#th button', sh).forEach((b) => b.addEventListener('click', () => { applyTheme(b.dataset.th); $$('#th button', sh).forEach((x) => x.classList.toggle('on', x === b)); }));
+    $('#st-ok', sh).addEventListener('click', closeSheet);
+    $('#st-welcome', sh).addEventListener('click', () => { closeSheet(); showWelcome(); });
+  });
+});
+
+// ================= Boas-vindas =================
+function showWelcome() {
+  const w = $('#welcome'), sl = $('#w-slides'), dots = $$('#w-dots i'), next = $('#w-next');
+  w.hidden = false; sl.scrollLeft = 0;
+  const idx = () => Math.round(sl.scrollLeft / sl.clientWidth);
+  const update = () => { const i = idx(); dots.forEach((d, k) => d.classList.toggle('on', k === i)); next.textContent = i === dots.length - 1 ? 'Começar' : 'Continuar'; };
+  sl.onscroll = update; update();
+  const done = () => { w.hidden = true; S.data().settings.welcomed = true; S.save(); };
+  next.onclick = () => { const i = idx(); if (i >= dots.length - 1) done(); else sl.scrollTo({ left: (i + 1) * sl.clientWidth, behavior: 'smooth' }); };
+  $('#w-skip').onclick = done;
+}
+
 // ================= Toast =================
 let toastTimer;
 function toast(msg, actions = []) {
@@ -893,3 +928,4 @@ if ('serviceWorker' in navigator) {
 }
 if (S.currentTrip()) tab = 'compra';
 go(tab);
+if (!S.data().settings.welcomed) showWelcome();

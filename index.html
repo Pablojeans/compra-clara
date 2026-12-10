@@ -3,24 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#12283f">
+  <meta name="theme-color" content="#12283f" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0c141d" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Compra Clara</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/icon-192.png">
-  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/icon-192.png" sizes="192x192">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="css/app.css">
+  <script>
+    // Aplica o tema antes de desenhar a tela (evita piscar)
+    try { var t = localStorage.getItem('compraclara.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+  </script>
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="logo" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h18l-2 10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L3 9z"/><path d="M8 9l4-6 4 6"/><path d="M9 13v4M12 13v4M15 13v4"/></svg>
-      </span>
+      <img class="logo" src="icons/icon.svg" alt="" width="38" height="38">
       <div><strong>Compra Clara</strong><small>Seu mês no controle</small></div>
     </div>
-    <span id="month-chip" class="chip"></span>
+    <div class="row" style="gap:8px">
+      <span id="month-chip" class="chip"></span>
+      <button id="settings-btn" class="chip" aria-label="Ajustes" style="background:none;color:#fff;padding:6px 10px">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>
+      </button>
+    </div>
   </header>
 
   <main id="view"></main>
@@ -57,6 +66,23 @@
   </section>
 
   <div id="toast" class="toast" hidden></div>
+
+  <!-- Boas-vindas (primeiro uso) -->
+  <section id="welcome" class="welcome" hidden aria-label="Boas-vindas">
+    <div class="row between"><span></span><button class="link" id="w-skip">Pular</button></div>
+    <div class="slides" id="w-slides">
+      <div class="slide"><div class="art brand"><img src="icons/icon.svg" alt="" style="width:100%;height:100%"></div>
+        <h2>Compra Clara</h2><p>Saiba quanto vai dar a compra antes de chegar ao caixa.</p></div>
+      <div class="slide"><div class="art"><svg viewBox="0 0 24 24" fill="none" stroke="var(--olive)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6"/><circle cx="10" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/></svg></div>
+        <h2>Total ao vivo no carrinho</h2><p>Cada item que entra soma no total previsto. Defina um orçamento e o app avisa antes de passar dele.</p></div>
+      <div class="slide"><div class="art"><svg viewBox="0 0 24 24" fill="none" stroke="var(--olive)" stroke-width="1.8" stroke-linecap="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10 8v8M13 8v8M17 8v8"/></svg></div>
+        <h2>Código ou etiqueta</h2><p>Aponte a câmera para o código de barras ou fotografe a etiqueta. O app entende promoções como "leve 3 por R$ 25". Tudo no celular, sem internet.</p></div>
+      <div class="slide"><div class="art"><svg viewBox="0 0 24 24" fill="none" stroke="var(--olive)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16M8 15l4-4 3 3 5-6"/></svg></div>
+        <h2>Compare e planeje</h2><p>Veja quanto gastou em cada mês e em cada ida, quais preços subiram e agende as próximas idas ao mercado.</p></div>
+    </div>
+    <div class="dots-nav" id="w-dots"><i class="on"></i><i></i><i></i><i></i></div>
+    <button class="btn primary big block" id="w-next">Continuar</button>
+  </section>
 
   <script type="module" src="js/app.js"></script>
 </body>
