@@ -125,11 +125,27 @@ export function lastPrice(productId) {
 }
 
 // ---------- Backup ----------
-export function exportJSON() { return JSON.stringify(db, null, 1); }
+export function exportJSON() {
+  db.settings.lastBackup = new Date().toISOString(); save();
+  return JSON.stringify({ app: 'compra-clara', exportedAt: new Date().toISOString(), ...db }, null, 1);
+}
+/** Lê e confere um arquivo de backup sem aplicar. Retorna os dados e um resumo. */
+export function parseBackup(text) {
+  let d;
+  try { d = JSON.parse(text); } catch { throw new Error('o arquivo não é um backup do Compra Clara.'); }
+  if (!d || !Array.isArray(d.products) || !Array.isArray(d.trips)) throw new Error('o arquivo não é um backup do Compra Clara.');
+  return { data: d, summary: { trips: d.trips.length, products: d.products.length, plans: (d.plans || []).length, exportedAt: d.exportedAt || null } };
+}
+/** Substitui os dados. Guarda os atuais para poder desfazer. */
 export function importJSON(text) {
-  const d = migrate(JSON.parse(text));
-  if (!Array.isArray(d.products) || !Array.isArray(d.trips)) throw new Error('Arquivo inválido');
-  db = d; save();
+  const { data } = parseBackup(text);
+  delete data.app; delete data.exportedAt;
+  localStorage.setItem(KEY + '.antes-restaurar', JSON.stringify(db));
+  db = migrate(data); save();
+}
+export function undoImport() {
+  const raw = localStorage.getItem(KEY + '.antes-restaurar'); if (!raw) return false;
+  db = migrate(JSON.parse(raw)); save(); localStorage.removeItem(KEY + '.antes-restaurar'); return true;
 }
 
 // ---------- Comparações ----------

@@ -19,7 +19,7 @@ const ICON = {
   pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
 };
 
-const APP_VERSION = '4';
+const APP_VERSION = '5';
 let tab = 'inicio';
 
 // ================= Navegação =================
@@ -88,7 +88,22 @@ function viewInicio() {
     ${curTrips.length ? `<ul class="list">${curTrips.map(tripRow).join('')}</ul>` : '<p class="empty">Nenhuma compra registrada neste mês.</p>'}
   </div>
   ${olderTrips(cur.key)}
+  ${backupCard()}
   `;
+}
+
+function backupCard() {
+  const last = S.data().settings.lastBackup;
+  const days = last ? Math.floor((Date.now() - new Date(last)) / 864e5) : null;
+  const late = S.trips().length && (days == null || days > 30);
+  return `<div class="card" ${late ? 'style="border-color:var(--amber)"' : ''}>
+    <h2>Backup dos seus dados</h2>
+    <p class="sub">Compras, produtos, preços e agenda ficam só neste celular. Salve um arquivo no Drive, no WhatsApp ou onde preferir.
+      ${last ? `Último backup: ${new Date(last).toLocaleDateString('pt-BR')}.` : 'Nenhum backup feito ainda.'}</p>
+    ${late ? '<p class="hint" style="margin:-4px 0 10px">Faz tempo sem backup. Vale salvar agora.</p>' : ''}
+    <div class="f-row"><button class="btn primary" data-act="export">Fazer backup</button>
+    <label class="btn">Restaurar<input type="file" id="import" accept="application/json,.json" hidden></label></div>
+  </div>`;
 }
 
 function tripRow(t) {
@@ -273,12 +288,7 @@ function viewCatalogo() {
         <div class="meta">${p.mode === 'kg' ? 'por kg' : 'por unidade'}${p.barcodes?.length ? ' · código ligado' : ''}</div></div>
         <div class="price">${lp ? fmt(lp.unitPrice) : ''}</div></li>`;
     }).join('')}</ul></div>`).join('') || '<p class="empty">Nada encontrado.</p>'}
-  <div class="card" style="margin-top:20px">
-    <h2>Seus dados</h2>
-    <p class="sub">Ficam só neste celular. Faça uma cópia de vez em quando. Versão do app: ${APP_VERSION}.</p>
-    <div class="row"><button class="btn" data-act="export">Salvar cópia</button>
-    <label class="btn">Restaurar cópia<input type="file" id="import" accept="application/json" hidden></label></div>
-  </div>`;
+  <p class="sub" style="text-align:center;margin-top:18px">Backup dos dados: no fim da tela Início. Versão do app: ${APP_VERSION}.</p>`;
 }
 
 // ================= Eventos da tela =================
@@ -302,10 +312,34 @@ function bind(v) {
   const imp = $('#import', v);
   if (imp) imp.addEventListener('change', async () => {
     const f = imp.files[0]; if (!f) return;
-    if (!confirm('Substituir os dados deste celular pela cópia?')) return;
-    try { S.importJSON(await f.text()); toast('Cópia restaurada.'); render(); } catch (e) { alert('Não foi possível ler o arquivo: ' + e.message); }
+    imp.value = '';
+    try {
+      const text = await f.text();
+      const { summary: sm } = S.parseBackup(text);
+      const quando = sm.exportedAt ? ' de ' + new Date(sm.exportedAt).toLocaleDateString('pt-BR') : '';
+      const msg = `Restaurar o backup${quando}?\n\nEle tem ${sm.trips} compra(s), ${sm.products} produto(s) e ${sm.plans} ida(s) agendada(s).\n\nOs dados atuais deste celular (${S.trips().length} compra(s)) serão substituídos.`;
+      if (!confirm(msg)) return;
+      S.importJSON(text);
+      go('inicio');
+      toast('Backup restaurado.', [{ label: 'Desfazer', fn: () => { if (S.undoImport()) { render(); toast('Dados anteriores de volta.'); } } }]);
+    } catch (e) { alert('Não foi possível restaurar: ' + e.message); }
   });
   $$('[data-act]', v).forEach((el) => el.addEventListener('click', () => action(el.dataset.act)));
+}
+
+async function exportBackup() {
+  const name = `compra-clara-backup-${S.ymd(new Date())}.json`;
+  const file = new File([S.exportJSON()], name, { type: 'application/json' });
+  try {
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: 'Backup Compra Clara' });
+      toast('Backup pronto.'); render(); return;
+    }
+  } catch (e) { if (e.name === 'AbortError') { render(); return; } }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast('Arquivo de backup salvo em Downloads.'); render();
 }
 
 function changeQty(itemId, d) {
@@ -339,11 +373,7 @@ function action(a) {
   if (a === 'cancel-trip') { if (confirm('Descartar esta compra e todos os itens dela?')) { S.deleteTrip(t.id); render(); } }
   if (a === 'new-product') openProductSheet(null);
   if (a === 'new-plan') openPlanSheet(null, calSel);
-  if (a === 'export') {
-    const blob = new Blob([S.exportJSON()], { type: 'application/json' });
-    const a2 = document.createElement('a');
-    a2.href = URL.createObjectURL(blob); a2.download = `compra-clara-${new Date().toISOString().slice(0, 10)}.json`; a2.click();
-  }
+  if (a === 'export') exportBackup();
 }
 
 // ================= Folhas =================
