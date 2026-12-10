@@ -1,5 +1,5 @@
 // Guarda o app no celular para funcionar sem internet dentro do mercado.
-const VERSION = 'cc-v14';
+const VERSION = 'cc-v15';
 const SHELL = [
   './', './index.html', './privacidade.html', './css/app.css', './manifest.webmanifest',
   './js/app.js', './js/store.js', './js/seed.js', './js/pricing.js', './js/tagparser.js', './js/camera.js', './js/places.js', './fonts/big-shoulders-display-latin-700-normal.woff2', './fonts/big-shoulders-display-latin-800-normal.woff2', './fonts/public-sans-latin-400-normal.woff2', './fonts/public-sans-latin-500-normal.woff2', './fonts/public-sans-latin-600-normal.woff2', './fonts/public-sans-latin-700-normal.woff2',

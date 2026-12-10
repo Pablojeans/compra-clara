@@ -25,7 +25,7 @@ const ICON = {
   pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
 };
 
-const APP_VERSION = '14';
+const APP_VERSION = '15';
 let tab = 'inicio';
 
 // ================= Navegação =================
@@ -107,6 +107,7 @@ function viewInicio() {
   <p class="eyebrow">${esc(cap(now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })))}</p>
   <h1>Visão do mês</h1>
   <p class="sub">${pl(curTrips.length, 'ida', 'idas')} ao mercado · ${pl(itemsCount, 'item', 'itens')}</p>
+  ${homeHero(months)}
 
   ${(() => { const np = S.nextPlan(); return np && !trip ? `<div class="card tap" data-plan="${np.id}" style="border-color:var(--navy)"><small class="badge">Próxima ida</small>
       <div class="row between" style="margin-top:6px"><div><h2>${esc(np.store)}</h2><span class="sub">${esc(planWhen(np))}</span></div>${np.budget ? `<b>${fmt(np.budget)}</b>` : ''}</div></div>` : ''; })()}
@@ -117,19 +118,7 @@ function viewInicio() {
     </div>` : `
     <button class="btn primary big block" data-go="compra" style="margin-bottom:14px">${ICON.barcode.replace('<svg', '<svg width="22" height="22"')} Começar compra</button>`}
 
-  <div class="grid2">
-    <div class="card stat hl"><small>Gasto neste mês</small><b>${fmt(cur.total)}</b><span>${pl(cur.trips, 'ida', 'idas')}</span></div>
-    <div class="card stat"><small>Mês passado</small><b>${fmt(prev.total)}</b>
-      <span class="${!prev.total ? '' : diff > 0 ? 'up' : 'down'}">${prev.total ? (diff > 0 ? '▲ ' : '▼ ') + fmt(Math.abs(diff)) + (diff > 0 ? ' a mais' : ' a menos') : 'sem dados'}</span></div>
-  </div>
-
-  <div class="card">
-    <h2>Gastos nos últimos 6 meses</h2>
-    <p class="sub">Inclui a compra em andamento</p>
-    <div class="bars">
-      ${months.map((m, i) => `<div class="bar ${i === 5 ? 'cur' : ''}"><em>${m.total ? fmt(m.total).replace('R$', '').trim() : ''}</em><i style="height:${Math.round((m.total / max) * 100)}%"></i><span>${MONTHS[m.date.getMonth()]}</span></div>`).join('')}
-    </div>
-  </div>
+  ${homeChart(months)}
 
   <div class="card">
     <h2>Idas ao mercado</h2>
@@ -987,3 +976,47 @@ if ('serviceWorker' in navigator) {
 if (S.currentTrip()) tab = 'compra';
 go(tab);
 if (!S.data().settings.welcomed) showWelcome();
+
+// ================= Início: cupom do mês =================
+function monthForecast(cur) {
+  const now = new Date(); const today = S.ymd(now);
+  const ym = today.slice(0, 7);
+  const planned = S.plans().filter((p) => !p.doneTripId && p.date >= today && p.date.startsWith(ym));
+  const plannedSum = round2(planned.reduce((s, p) => s + (Number(p.budget) || 0), 0));
+  return { spent: cur.total, planned: plannedSum, nPlanned: planned.length, total: round2(cur.total + plannedSum) };
+}
+
+function homeHero(months) {
+  const cur = months[5], prev = months[4];
+  const f = monthForecast(cur);
+  const hist = months.slice(0, 5).filter((m) => m.total > 0);
+  const avg = hist.length ? round2(hist.reduce((s, m) => s + m.total, 0) / hist.length) : 0;
+  const mes = MONTHS_LONG[cur.date.getMonth()], mesAnt = MONTHS_LONG[prev.date.getMonth()];
+  const d = round2(f.total - prev.total);
+  const cmp = prev.total ? `<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${fmt(Math.abs(d))} ${d > 0 ? 'a mais' : 'a menos'} que ${mesAnt}</span>` : `<span>Sem compras em ${mesAnt}</span>`;
+  const row = (a, b, cls = '') => `<div class="rc-row ${cls}"><span>${a}</span><i></i><b>${b}</b></div>`;
+  return `
+  <section class="hero-receipt">
+    <p class="rc-head">Compra Clara · ${mes} de ${cur.date.getFullYear()}</p>
+    ${row('Já gasto', fmt(f.spent))}
+    ${f.nPlanned ? row(pl(f.nPlanned, 'Ida agendada', 'Idas agendadas'), fmt(f.planned)) : ''}
+    <div class="rc-total"><span>${f.nPlanned ? 'Previsto no mês' : 'Total do mês'}</span><b>${fmtTag(f.total)}</b></div>
+    ${row(cap(mesAnt), fmt(prev.total), 'muted')}
+    ${avg ? row('Média dos últimos meses', fmt(avg), 'muted') : ''}
+    <p class="rc-foot">${cmp}</p>
+  </section>`;
+}
+
+function homeChart(months) {
+  const cur = months[5]; const f = monthForecast(cur);
+  const hist = months.slice(0, 5).filter((m) => m.total > 0);
+  const avg = hist.length ? hist.reduce((s, m) => s + m.total, 0) / hist.length : 0;
+  const max = Math.max(1, f.total, ...months.map((m) => m.total)) * 1.08;
+  return `
+  <div class="card">
+    <h2>Mês a mês</h2>
+    <ul class="hbars">${months.slice().reverse().map((m, i) => { const t = i === 0 ? f.total : m.total;
+      return `<li class="${i === 0 ? 'cur' : ''}"><span>${MONTHS[m.date.getMonth()]}</span><div><i style="width:${(m.total / max) * 100}%"></i>${i === 0 && f.planned ? `<i class="plan" style="width:${(f.planned / max) * 100}%"></i>` : ''}</div><b>${t ? fmt(t) : '—'}</b></li>`; }).join('')}</ul>
+    <p class="sub" style="margin:10px 0 0">${f.planned ? 'A parte listrada é o orçamento das idas agendadas. ' : ''}${avg ? `Média dos meses anteriores: <b>${fmt(avg)}</b>` : ''}</p>
+  </div>`;
+}

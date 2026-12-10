@@ -256,10 +256,41 @@ table.cmp td:first-child, table.cmp th:first-child { text-align: left; white-spa
 @font-face { font-family: 'Public Sans'; src: url(../fonts/public-sans-latin-600-normal.woff2) format('woff2'); font-weight: 600; font-display: swap; }
 @font-face { font-family: 'Public Sans'; src: url(../fonts/public-sans-latin-700-normal.woff2) format('woff2'); font-weight: 700 900; font-display: swap; }
 html, button, input { font-family: 'Public Sans', system-ui, sans-serif; }
-h1, h2, .big, .price, .stat b, .trip-total { font-family: 'Big Shoulders Display', 'Public Sans', sans-serif; }
+h1, h2, .total-card .big, .price, .stat b, .trip-total { font-family: 'Big Shoulders Display', 'Public Sans', sans-serif; }
 h1 { font-size: 36px; font-weight: 800; letter-spacing: .2px; }
 h2 { font-size: 22px; font-weight: 800; letter-spacing: .2px; }
 .total-card .big { font-size: 62px; font-weight: 800; letter-spacing: .5px; }
 .price { font-size: 21px; font-weight: 800; letter-spacing: .3px; }
 .stat b { font-size: 31px; font-weight: 800; }
 .trip-total { font-size: 38px; font-weight: 800; }
+
+/* Início: cupom do mês (v15, escolhido por Jean) */
+
+
+.hero-receipt { position: relative; background: #fffdf7; color: #1d2733; padding: 18px 18px 26px; margin: 4px 0 18px; box-shadow: 0 1px 3px rgba(0,0,0,.08);
+  -webkit-mask: radial-gradient(circle at 8px 100%, transparent 7px, #000 7.5px) 0 0 / 16px 100% repeat-x; mask: radial-gradient(circle at 8px 100%, transparent 7px, #000 7.5px) 0 0 / 16px 100% repeat-x; }
+:root[data-theme=dark] .hero-receipt { background: #e9e6dc; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .hero-receipt { background: #e9e6dc; } }
+.rc-head { text-align: center; font-size: 13px; color: #5d6672; margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1.5px dashed #c9c6bb; }
+.rc-row { display: flex; align-items: baseline; gap: 6px; font-size: 15px; padding: 4px 0; }
+.rc-row i { flex: 1; border-bottom: 1.5px dotted #b9b6ab; transform: translateY(-4px); }
+.rc-row b { font-family: 'Big Shoulders Display', sans-serif; font-size: 20px; font-weight: 800; letter-spacing: .3px; }
+.rc-row.muted { color: #5d6672; }
+.rc-total { display: flex; align-items: center; justify-content: space-between; margin: 10px 0; padding: 10px 0; border-top: 1.5px dashed #c9c6bb; border-bottom: 1.5px dashed #c9c6bb; }
+.rc-total > span { font-weight: 700; font-size: 16px; }
+.rc-total b { font-family: 'Big Shoulders Display', sans-serif; font-size: 64px; font-weight: 800; line-height: .95; color: #12283f; }
+.rc-foot { text-align: center; font-size: 13.5px; font-weight: 600; margin: 8px 0 0; }
+.rc-foot .up { color: #c0392b !important; } .rc-foot .down { color: #2e7d4f !important; }
+
+.hbars { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
+.hbars li { display: grid; grid-template-columns: 34px 1fr 92px; align-items: center; gap: 10px; }
+.hbars li span { font-size: 13px; color: var(--muted); }
+.hbars li div { display: flex; height: 16px; }
+.hbars li i { display: block; height: 100%; background: var(--navy); border-radius: 2px 0 0 2px; }
+.hbars li i:last-child { border-radius: 2px 8px 8px 2px; }
+.hbars li i.plan { background: repeating-linear-gradient(135deg, var(--olive) 0 4px, transparent 4px 8px); border: 1.5px solid var(--olive); border-left: 0; border-radius: 0 8px 8px 0; }
+.hbars li.cur i:not(.plan) { background: var(--olive); }
+.hbars li b { text-align: right; font-family: 'Big Shoulders Display', sans-serif; font-size: 19px; font-weight: 800; letter-spacing: .3px; }
+.hbars li.cur span { color: var(--ink-strong); font-weight: 700; }
+
+
