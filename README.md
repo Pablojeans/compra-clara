@@ -16,6 +16,9 @@ Abra o link do GitHub Pages no celular e use **Adicionar à tela inicial** (Chro
 ## Desenvolvimento
 
 Arquivos estáticos, sem build. Para testar localmente: `python3 -m http.server` e abra `http://localhost:8000`.
-Testes das regras de etiqueta e de preço: `node tests/parser.test.mjs`.
+Testes automáticos (promoções, preços, leitura de etiqueta, comparações, backup e agenda): `npm test`.
+Eles também rodam no GitHub a cada envio de código (aba Actions).
+
+Política de privacidade: [privacidade.html](privacidade.html).
 
 Bibliotecas incluídas em `vendor/`: tesseract.js 7, tesseract.js-core, dados `por`, barcode-detector 3 / zxing-wasm.

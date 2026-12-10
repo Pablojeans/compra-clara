@@ -19,7 +19,7 @@ const ICON = {
   pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
 };
 
-const APP_VERSION = '8';
+const APP_VERSION = '9';
 let tab = 'inicio';
 
 // ================= Navegação =================
@@ -762,6 +762,7 @@ $('#settings-btn').addEventListener('click', () => {
     <div class="toggle theme-seg" id="th">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, l]) => `<button data-th="${k}" class="${t === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     <p class="sub" style="margin-top:8px">Automático segue o modo claro ou escuro do celular.</p>
     <button class="btn block" id="st-welcome" style="margin-top:10px">Ver a apresentação de novo</button>
+    <a class="btn block" href="privacidade.html" style="margin-top:10px;text-decoration:none">Política de privacidade</a>
     <p class="sub" style="margin-top:14px;text-align:center">Compra Clara · versão ${APP_VERSION}</p>
     <div class="foot"><span></span><button class="btn primary" id="st-ok">Fechar</button></div>`, (sh) => {
     $$('#th button', sh).forEach((b) => b.addEventListener('click', () => { applyTheme(b.dataset.th); $$('#th button', sh).forEach((x) => x.classList.toggle('on', x === b)); }));
