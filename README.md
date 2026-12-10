@@ -22,3 +22,7 @@ Eles também rodam no GitHub a cada envio de código (aba Actions).
 Política de privacidade: [privacidade.html](privacidade.html).
 
 Bibliotecas incluídas em `vendor/`: tesseract.js 7, tesseract.js-core, dados `por`, barcode-detector 3 / zxing-wasm.
+
+Fontes incluídas em `fonts/` (licença SIL Open Font License, textos em `fonts/OFL-*.txt`): Big Shoulders Display e Public Sans.
+
+Localização dos mercados próximos: dados do [OpenStreetMap](https://www.openstreetmap.org/copyright) via Overpass API.
