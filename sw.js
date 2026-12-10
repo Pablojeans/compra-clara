@@ -1,9 +1,9 @@
 // Guarda o app no celular para funcionar sem internet dentro do mercado.
-const VERSION = 'cc-v9';
+const VERSION = 'cc-v10';
 const SHELL = [
   './', './index.html', './privacidade.html', './css/app.css', './manifest.webmanifest',
   './js/app.js', './js/store.js', './js/seed.js', './js/pricing.js', './js/tagparser.js', './js/camera.js',
-  './icons/icon-192.png', './icons/icon-512.png', './icons/icon.svg', './icons/apple-touch-icon.png',
+  './icons/icon-192.png', './icons/icon-512.png', './icons/icon.svg', './icons/icon-natal.svg', './icons/apple-touch-icon.png',
   './vendor/zxing/barcode-ponyfill.js', './vendor/zxing/zxing_reader.wasm',
   './vendor/tesseract/tesseract.min.js', './vendor/tesseract/worker.min.js',
 ];

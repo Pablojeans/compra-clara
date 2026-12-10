@@ -19,7 +19,7 @@ const ICON = {
   pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
 };
 
-const APP_VERSION = '9';
+const APP_VERSION = '10';
 let tab = 'inicio';
 
 // ================= Navegação =================
@@ -770,6 +770,13 @@ $('#settings-btn').addEventListener('click', () => {
     $('#st-welcome', sh).addEventListener('click', () => { closeSheet(); showWelcome(); });
   });
 });
+
+// ================= Época de Natal (1º/dez a 6/jan) =================
+function isChristmas(d = new Date()) { const m = d.getMonth(), day = d.getDate(); return (m === 11) || (m === 0 && day <= 6); }
+if (isChristmas()) {
+  $$('img[src="icons/icon.svg"]').forEach((img) => { img.src = 'icons/icon-natal.svg'; });
+  document.documentElement.classList.add('natal');
+}
 
 // ================= Boas-vindas =================
 function showWelcome() {
