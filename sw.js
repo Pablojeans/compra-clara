@@ -1,8 +1,8 @@
 // Guarda o app no celular para funcionar sem internet dentro do mercado.
-const VERSION = 'cc-v13';
+const VERSION = 'cc-v14';
 const SHELL = [
   './', './index.html', './privacidade.html', './css/app.css', './manifest.webmanifest',
-  './js/app.js', './js/store.js', './js/seed.js', './js/pricing.js', './js/tagparser.js', './js/camera.js', './js/places.js',
+  './js/app.js', './js/store.js', './js/seed.js', './js/pricing.js', './js/tagparser.js', './js/camera.js', './js/places.js', './fonts/big-shoulders-display-latin-700-normal.woff2', './fonts/big-shoulders-display-latin-800-normal.woff2', './fonts/public-sans-latin-400-normal.woff2', './fonts/public-sans-latin-500-normal.woff2', './fonts/public-sans-latin-600-normal.woff2', './fonts/public-sans-latin-700-normal.woff2',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon.svg', './icons/icon-natal.svg', './icons/apple-touch-icon.png',
   './vendor/zxing/barcode-ponyfill.js', './vendor/zxing/zxing_reader.wasm',
   './vendor/tesseract/tesseract.min.js', './vendor/tesseract/worker.min.js',

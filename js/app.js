@@ -14,6 +14,8 @@ const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', '
 const MONTHS_LONG = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const pl = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+// Preço no jeito de etiqueta de mercado: R$ pequeno, reais grandes, centavos no alto
+const fmtTag = (v) => { const [r, c] = fmt(v).replace(/^R\$\s?/, '').split(','); return `<span class="tagnum"><small>R$</small>${r}<sup>,${c}</sup></span>`; };
 const dateBR = (d) => new Date(d).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 const timeBR = (d) => new Date(d).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
@@ -23,7 +25,7 @@ const ICON = {
   pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
 };
 
-const APP_VERSION = '13';
+const APP_VERSION = '14';
 let tab = 'inicio';
 
 // ================= Navegação =================
@@ -111,7 +113,7 @@ function viewInicio() {
   ${trip ? `
     <div class="card tap" data-go="compra" style="border-color:var(--olive)">
       <div class="row between"><div><small class="badge">Compra em andamento</small><h2 style="margin-top:6px">${esc(trip.store)}</h2>
-      <span class="sub">${trip.items.length} itens</span></div><b style="font-size:22px">${fmt(S.tripTotal(trip))}</b></div>
+      <span class="sub">${trip.items.length} itens</span></div><b class="trip-total">${fmtTag(S.tripTotal(trip))}</b></div>
     </div>` : `
     <button class="btn primary big block" data-go="compra" style="margin-bottom:14px">${ICON.barcode.replace('<svg', '<svg width="22" height="22"')} Começar compra</button>`}
 
@@ -198,7 +200,7 @@ function viewCompra() {
   <div class="total-card">
     <div class="row between"><small class="clip">${esc(t.store)} · ${pl(t.items.length, 'item', 'itens')}</small>
       <button class="link" style="color:#b9cc7d" data-act="budget">${budget ? 'Orçamento ' + fmt(budget) : 'Definir orçamento'}</button></div>
-    <div class="big">${fmt(total)}</div>
+    <div class="big">${fmtTag(total)}</div>
     <small>Total previsto no caixa</small>
     ${budget ? `<div class="meter ${level}"><i style="width:${pct}%"></i></div>
       <small>${total <= budget ? 'Restam ' + fmt(budget - total) : 'Passou ' + fmt(total - budget) + ' do orçamento'}</small>` : ''}
