@@ -10,6 +10,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const num = (v) => { const n = parseFloat(String(v ?? '').replace(/\./g, '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
 const numIn = (v) => (v ? String(v).replace('.', ',') : '');
 const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const MONTHS_LONG = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const pl = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const dateBR = (d) => new Date(d).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 const timeBR = (d) => new Date(d).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
@@ -19,7 +22,7 @@ const ICON = {
   pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
 };
 
-const APP_VERSION = '10';
+const APP_VERSION = '11';
 let tab = 'inicio';
 
 // ================= Navegação =================
@@ -55,9 +58,9 @@ function viewInicio() {
   const itemsCount = curTrips.reduce((s, t) => s + t.items.length, 0);
 
   return `
-  <p class="eyebrow">${esc(now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }))}</p>
+  <p class="eyebrow">${esc(cap(now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })))}</p>
   <h1>Visão do mês</h1>
-  <p class="sub">${curTrips.length} ida(s) ao mercado · ${itemsCount} itens</p>
+  <p class="sub">${pl(curTrips.length, 'ida', 'idas')} ao mercado · ${pl(itemsCount, 'item', 'itens')}</p>
 
   ${(() => { const np = S.nextPlan(); return np && !trip ? `<div class="card tap" data-plan="${np.id}" style="border-color:var(--navy)"><small class="badge">Próxima ida</small>
       <div class="row between" style="margin-top:6px"><div><h2>${esc(np.store)}</h2><span class="sub">${esc(planWhen(np))}</span></div>${np.budget ? `<b>${fmt(np.budget)}</b>` : ''}</div></div>` : ''; })()}
@@ -69,7 +72,7 @@ function viewInicio() {
     <button class="btn primary big block" data-go="compra" style="margin-bottom:14px">${ICON.barcode.replace('<svg', '<svg width="22" height="22"')} Começar compra</button>`}
 
   <div class="grid2">
-    <div class="card stat hl"><small>Gasto neste mês</small><b>${fmt(cur.total)}</b><span>${cur.trips} ida(s)</span></div>
+    <div class="card stat hl"><small>Gasto neste mês</small><b>${fmt(cur.total)}</b><span>${pl(cur.trips, 'ida', 'idas')}</span></div>
     <div class="card stat"><small>Mês passado</small><b>${fmt(prev.total)}</b>
       <span class="${!prev.total ? '' : diff > 0 ? 'up' : 'down'}">${prev.total ? (diff > 0 ? '▲ ' : '▼ ') + fmt(Math.abs(diff)) + (diff > 0 ? ' a mais' : ' a menos') : 'sem dados'}</span></div>
   </div>
@@ -145,11 +148,10 @@ function viewCompra() {
   const budget = t.budget || 0;
   const pct = budget ? Math.min(100, (total / budget) * 100) : 0;
   const level = !budget ? '' : total > budget ? 'over' : pct >= 85 ? 'warn' : '';
-  const units = t.items.reduce((s, i) => s + (i.mode === 'kg' ? 1 : i.qty), 0);
 
   return `
   <div class="total-card">
-    <div class="row between"><small>${esc(t.store)} · ${units} ${units === 1 ? 'item' : 'itens'}</small>
+    <div class="row between"><small class="clip">${esc(t.store)} · ${pl(t.items.length, 'item', 'itens')}</small>
       <button class="link" style="color:#b9cc7d" data-act="budget">${budget ? 'Orçamento ' + fmt(budget) : 'Definir orçamento'}</button></div>
     <div class="big">${fmt(total)}</div>
     <small>Total previsto no caixa</small>
@@ -168,8 +170,7 @@ function viewCompra() {
     ${t.items.length ? `<ul class="list">${t.items.map(itemRow).join('')}</ul>` : '<p class="empty">Carrinho vazio. Leia o código de barras ou fotografe a etiqueta do primeiro produto.</p>'}
   </div>
   <button class="btn olive big block" data-act="finish" ${t.items.length ? '' : 'disabled'}>Finalizar compra</button>
-  <div style="height:10px"></div>
-  <button class="btn block danger" data-act="cancel-trip">Descartar esta compra</button>
+  <div style="text-align:center;margin-top:18px"><button class="link danger-link" data-act="cancel-trip">Descartar esta compra</button></div>
   `;
 }
 
@@ -235,7 +236,7 @@ function viewPrecos() {
     ${stats.slice().reverse().map((m, i, arr) => { const p = arr[i + 1]; const d = p && p.total ? (m.total - p.total) / p.total : null;
       return `<tr><td>${MONTHS[m.date.getMonth()]}/${String(m.date.getFullYear()).slice(2)}</td><td>${m.trips}</td><td>${m.items}</td><td><b>${fmt(m.total)}</b></td><td class="${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d == null || !m.total ? '—' : (d > 0 ? '▲' : '▼') + ' ' + Math.abs(d * 100).toFixed(0) + '%'}</td></tr>`; }).join('')}
     </table>
-    <p class="sub" style="margin:12px 0 0">Até o dia ${sp.day}: este mês <b>${fmt(sp.cur)}</b> × mês passado <b>${fmt(sp.prev)}</b>
+    <p class="sub" style="margin:12px 0 0">Até o dia ${sp.day}: <b>${fmt(sp.cur)}</b> neste mês e <b>${fmt(sp.prev)}</b> no mesmo período de ${MONTHS_LONG[prev.date.getMonth()]}
       ${sp.prev ? `<span class="${spDiff > 0 ? 'up' : 'down'}">(${spDiff > 0 ? '+' : ''}${fmt(spDiff)})</span>` : ''}</p>
   </div>
 
@@ -253,16 +254,16 @@ function viewPrecos() {
     <p class="sub">${MONTHS[prev.date.getMonth()]} × ${MONTHS[cur.date.getMonth()]}</p>
     ${cats.length ? `<table class="cmp"><tr><th>Categoria</th><th>${MONTHS[prev.date.getMonth()]}</th><th>${MONTHS[cur.date.getMonth()]}</th><th>Dif.</th></tr>
       ${cats.map(([c, v]) => { const d = v.cur - v.prev; return `<tr><td>${esc(c)}</td><td>${fmt(v.prev)}</td><td>${fmt(v.cur)}</td><td class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : ''}${fmt(d)}</td></tr>`; }).join('')}
-      <tr><td><b>Total</b></td><td><b>${fmt(prev.total)}</b></td><td><b>${fmt(cur.total)}</b></td><td class="${cur.total - prev.total > 0 ? 'up' : 'down'}"><b>${fmt(cur.total - prev.total)}</b></td></tr></table>`
+      <tr><td><b>Total</b></td><td><b>${fmt(prev.total)}</b></td><td><b>${fmt(cur.total)}</b></td><td class="${cur.total - prev.total > 0 ? 'up' : 'down'}"><b>${cur.total - prev.total > 0 ? '+' : ''}${fmt(cur.total - prev.total)}</b></td></tr></table>`
       : '<p class="empty">Ainda sem compras nestes dois meses.</p>'}
   </div>
   <div class="card">
     <h2>Variação de preço por produto</h2>
     <p class="sub">Do primeiro ao último preço registrado</p>
     ${rows.length ? `<ul class="list">${rows.map((r) => `<li class="tap" data-hist="${r.p.id}">
-      <div class="grow"><div class="name">${esc(r.p.name)}</div><div class="meta">${r.n} registro(s) · último em ${esc(r.last.store)}, ${dateBR(r.last.date)}</div></div>
+      <div class="grow"><div class="name">${esc(r.p.name)}</div><div class="meta">${pl(r.n, 'registro', 'registros')} · último em ${esc(r.last.store)}, ${dateBR(r.last.date)}</div></div>
       <div style="text-align:right"><div class="price">${fmt(r.last.unitPrice)}${r.last.mode === 'kg' ? '/kg' : ''}</div>
-      ${r.n > 1 && r.change ? `<div class="meta ${r.change > 0 ? 'up' : 'down'}">${r.change > 0 ? '▲' : '▼'} ${Math.abs(r.change * 100).toFixed(0)}%</div>` : '<div class="meta">—</div>'}</div></li>`).join('')}</ul>`
+      ${r.n > 1 && r.change ? `<div class="meta ${r.change > 0 ? 'up' : 'down'}">${r.change > 0 ? '▲' : '▼'} ${Math.abs(r.change * 100).toFixed(0)}%</div>` : `<div class="meta">${r.n > 1 ? 'sem mudança' : '1º registro'}</div>`}</div></li>`).join('')}</ul>`
       : '<p class="empty">Os preços aparecem aqui conforme você registra compras.</p>'}
   </div>`;
 }

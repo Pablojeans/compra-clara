@@ -1,13 +1,14 @@
 :root {
   --navy: #12283f;
   --navy-2: #1d3a57;
-  --olive: #6f8240;
+  --olive: #617236;
+  --on-olive: #fff;
   --olive-soft: #e8ecdc;
   --bg: #f4f4ef;
   --card: #ffffff;
   --line: #e4e4dc;
   --text: #14202d;
-  --muted: #6b7480;
+  --muted: #5d6672;
   --amber: #b7791f;
   --amber-soft: #fbf1dc;
   --red: #c0392b;
@@ -48,7 +49,7 @@ main { max-width: 720px; margin: 0 auto; padding: 16px; }
 h1 { font-size: 26px; margin: 2px 0 4px; }
 h2 { font-size: 17px; margin: 0 0 2px; }
 .sub { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
-.eyebrow { color: var(--muted); font-size: 13px; text-transform: capitalize; margin: 0; }
+.eyebrow { color: var(--muted); font-size: 13px; margin: 0; }
 
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
@@ -63,7 +64,7 @@ h2 { font-size: 17px; margin: 0 0 2px; }
 /* Botões */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 12px 16px; font-weight: 600; }
 .btn.primary { background: var(--navy); color: #fff; border-color: var(--navy); }
-.btn.olive { background: var(--olive); color: #fff; border-color: var(--olive); }
+.btn.olive { background: var(--olive); color: var(--on-olive); border-color: var(--olive); }
 .btn.danger { color: var(--red); }
 .btn.block { width: 100%; }
 .btn.big { padding: 16px; font-size: 17px; }
@@ -187,17 +188,17 @@ table.cmp td:first-child, table.cmp th:first-child { text-align: left; white-spa
 
 /* Modo escuro: segue o sistema, ou escolha manual (data-theme no <html>) */
 @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { color-scheme: dark;
-  --navy: #22456a; --navy-2: #2b5580; --olive: #8fa651; --olive-soft: #263019;
+  --navy: #22456a; --navy-2: #2b5580; --olive: #8fa651; --on-olive: #0c141d; --olive-soft: #263019;
   --bg: #0c141d; --card: #142029; --surface: #18252f; --field: #101a23; --chip: #1d2b37; --handle: #33424f;
   --line: #26343f; --text: #e6ebef; --muted: #93a0ab; --ink-strong: #e6ebef;
   --amber: #f0b44c; --amber-soft: #3a2c12; --red: #ff7b6b; --red-soft: #3b1d19; --green: #5cc47e; } }
 :root[data-theme=dark] { color-scheme: dark;
-  --navy: #22456a; --navy-2: #2b5580; --olive: #8fa651; --olive-soft: #263019;
+  --navy: #22456a; --navy-2: #2b5580; --olive: #8fa651; --on-olive: #0c141d; --olive-soft: #263019;
   --bg: #0c141d; --card: #142029; --surface: #18252f; --field: #101a23; --chip: #1d2b37; --handle: #33424f;
   --line: #26343f; --text: #e6ebef; --muted: #93a0ab; --ink-strong: #e6ebef;
   --amber: #f0b44c; --amber-soft: #3a2c12; --red: #ff7b6b; --red-soft: #3b1d19; --green: #5cc47e; }
 
-.btn.olive { color: #fff; }
+.btn.olive { color: var(--on-olive); }
 .theme-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 /* Boas-vindas */
 .welcome { position: fixed; inset: 0; z-index: 60; background: var(--bg); display: flex; flex-direction: column; padding: calc(24px + env(safe-area-inset-top)) 22px calc(22px + env(safe-area-inset-bottom)); overflow: auto; }
@@ -214,3 +215,9 @@ table.cmp td:first-child, table.cmp th:first-child { text-align: left; white-spa
 .welcome .dots-nav i { width: 8px; height: 8px; border-radius: 99px; background: var(--handle); transition: width .2s; }
 .welcome .dots-nav i.on { width: 24px; background: var(--olive); }
 @media (prefers-reduced-motion: reduce) { .sheet, .welcome .dots-nav i { animation: none; transition: none; } }
+
+/* Crítica de design (v11) */
+.clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.total-card .link { font-size: 13px; white-space: nowrap; }
+.danger-link { color: var(--red); font-weight: 600; font-size: 14px; padding: 10px 16px; }
+.chip.plain { border: 0; padding: 6px 4px; opacity: .8; }
