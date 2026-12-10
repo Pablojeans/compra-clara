@@ -22,7 +22,7 @@ const ICON = {
   pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
 };
 
-const APP_VERSION = '11';
+const APP_VERSION = '12';
 let tab = 'inicio';
 
 // ================= Navegação =================
@@ -680,7 +680,7 @@ function viewAgenda() {
     <p class="sub" style="margin:10px 0 0"><i class="lg pl"></i> agendada &nbsp; <i class="lg tr"></i> compra feita</p>
   </div>
   <div class="card">
-    <div class="row between"><h2>${esc(parseYMD(calSel).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' }))}</h2></div>
+    <div class="row between"><h2>${esc(cap(parseYMD(calSel).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })))}</h2></div>
     ${selPlans.length || selTrips.length ? `<ul class="list">
       ${selPlans.map((p) => `<li class="tap" data-plan="${p.id}"><div class="grow"><div class="name">${esc(p.store)} ${p.doneTripId ? '<span class="badge">feita</span>' : ''}</div><div class="meta">${p.time || 'sem horário'}${p.note ? ' · ' + esc(p.note) : ''}</div></div><div class="price">${p.budget ? fmt(p.budget) : ''}</div></li>`).join('')}
       ${selTrips.map((t) => `<li class="tap" data-trip="${t.id}"><div class="grow"><div class="name">${esc(t.store)} <span class="badge warn">compra</span></div><div class="meta">${timeBR(t.startedAt)} · ${t.items.length} itens</div></div><div class="price">${fmt(S.tripSpent(t))}</div></li>`).join('')}
