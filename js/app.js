@@ -25,7 +25,7 @@ const ICON = {
   pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
 };
 
-const APP_VERSION = '15';
+const APP_VERSION = '16';
 let tab = 'inicio';
 
 // ================= Navegação =================
@@ -930,8 +930,10 @@ $('#cam-shutter').addEventListener('click', async () => {
   hint('Lendo a etiqueta…');
   try {
     const video = $('#cam-video');
-    const lines1 = await Cam.readTag(Cam.captureFrame(video, $('#cam-frame')));
-    let r = parseTag(lines1, S.products());
+    const label = await Cam.readLabel(video);
+    let r = parseTag(label || [], S.products());
+    // Sem etiqueta amarela na imagem: lê a área da moldura
+    if (!r.unitPrice) r = parseTag(await Cam.readTag(Cam.captureFrame(video, $('#cam-frame'))), S.products());
     if (!r.unitPrice) {
       // Etiqueta fora da moldura? Tenta a imagem inteira
       hint('Lendo a imagem inteira…');
