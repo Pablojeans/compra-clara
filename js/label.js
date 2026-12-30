@@ -62,22 +62,25 @@ export function findLabel(img) {
   let best = null, bestScore = 0;
   for (const c of list) {
     const cw = c.x1 - c.x0 + 1, ch = c.y1 - c.y0 + 1;
-    if (c.area < w * h * 0.02 || cw < w * 0.2 || ch < h * 0.05 || cw < ch * 0.8) continue;
+    if (c.area < w * h * 0.012 || cw < w * 0.2 || ch < h * 0.035 || cw < ch * 0.8) continue;
     const left = [], right = [], top = [], bottom = [];
-    for (let y = c.y0 + Math.round(ch * 0.15); y <= c.y1 - ch * 0.15; y++) {
-      let a = c.x0, b = c.x1;
-      while (a < b && map[y * w + a] !== c.id) a++;
-      while (b > a && map[y * w + b] !== c.id) b--;
-      left.push([y, a]); right.push([y, b]);
-    }
     for (let x = c.x0 + Math.round(cw * 0.1); x <= c.x1 - cw * 0.1; x++) {
       let a = c.y0, b = c.y1;
       while (a < b && map[a * w + x] !== c.id) a++;
       while (b > a && map[b * w + x] !== c.id) b--;
       top.push([x, a]); bottom.push([x, b]);
     }
-    if (left.length < 5 || top.length < 5) continue;
-    const L = fitLine(left), R = fitLine(right), T = fitLine(top), B = fitLine(bottom);
+    const T = fitLine(top), B = fitLine(bottom);
+    // Bordas dos lados: procura andando paralelo às bordas de cima e de baixo, para funcionar com a etiqueta torta
+    for (let f = 0.12; f <= 0.88; f += 0.02) {
+      const at = (x) => { const y = Math.round((T.a * x + T.b) * (1 - f) + (B.a * x + B.b) * f); return y >= 0 && y < h && map[y * w + x] === c.id ? y : -1; };
+      let a = c.x0, b = c.x1;
+      while (a < b && at(a) < 0) a++;
+      while (b > a && at(b) < 0) b--;
+      if (a < b) { left.push([at(a), a]); right.push([at(b), b]); }
+    }
+    if (left.length < 5) continue;
+    const L = fitLine(left), R = fitLine(right);
     // x = a1*y + b1 cruzando y = a2*x + b2
     const cross = (v, hz) => { const y = (hz.a * v.b + hz.b) / (1 - hz.a * v.a); return [v.a * y + v.b, y]; };
     const q = [cross(L, T), cross(R, T), cross(R, B), cross(L, B)];
@@ -112,7 +115,7 @@ export function straighten(img, quad, width = 1400) {
   const height = Math.round(width * qh / qw);
   const m = squareToQuad(quad);
   const g = new Float32Array(width * height);
-  const lum = (x, y) => { const i = (y * img.width + x) * 4; return (img.data[i] + img.data[i + 1]) / 2; }; // sem o azul: amarelo vira branco
+  const lum = (x, y) => { const i = (y * img.width + x) * 4; return img.data[i + 1]; }; // só o verde: amarelo e branco ficam claros, preto e vermelho ficam escuros
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
     const u = x / width, v = y / height, d = m[6] * u + m[7] * v + 1;
     const sx = Math.min(img.width - 1.001, Math.max(0, (m[0] * u + m[1] * v + m[2]) / d));
@@ -134,12 +137,34 @@ export function straighten(img, quad, width = 1400) {
   });
   bg = around(bg, 2, (v) => v.sort((a, b) => a - b)[Math.floor(v.length * 0.7)]);
   bg = around(bg, 1, (v) => v.reduce((s, n) => s + n, 0) / v.length);
-  const gray = new Uint8ClampedArray(width * height);
+  const hist = new Uint32Array(256);
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    const r = g[y * width + x] / Math.max(1, bg[Math.floor(y / bs) * bw + Math.floor(x / bs)]);
-    gray[y * width + x] = (r - 0.25) / 0.6 * 255;
+    const i = y * width + x;
+    g[i] /= Math.max(1, bg[Math.floor(y / bs) * bw + Math.floor(x / bs)]);
+    hist[Math.min(255, Math.round(g[i] * 255))]++;
   }
+  // Tinta: o tom dos 2% de pontos mais escuros (preta em etiquetas, vermelha em cartazes)
+  let ink = 0, count = 0;
+  while (count < width * height * 0.02) count += hist[ink++];
+  ink = Math.min(0.62, Math.max(0.2, ink / 255));
+  const gray = new Uint8ClampedArray(width * height);
+  for (let i = 0; i < gray.length; i++) gray[i] = (g[i] - ink) / (0.86 - ink) * 255;
   return { gray, width, height };
+}
+
+/** Área logo acima da etiqueta (em cartazes, o nome do produto fica fora da faixa amarela). */
+export function areaAbove([a, b, c, d], times = 1.3) {
+  const ux = b[0] - a[0], uy = b[1] - a[1], len = Math.hypot(ux, uy);
+  const high = times * (Math.hypot(d[0] - a[0], d[1] - a[1]) + Math.hypot(c[0] - b[0], c[1] - b[1])) / 2;
+  const at = (u, v) => [a[0] + ux * u + (uy / len) * high * v, a[1] + uy * u - (ux / len) * high * v];
+  return [at(-0.06, 1), at(1.06, 1), at(1.06, 0), at(-0.06, 0)];
+}
+
+/** Inclinação de uma linha de texto, medida pela base das letras. */
+function lineSlope(parts) {
+  if (parts.length < 5) return 0;
+  const { a } = fitLine(parts.map((c) => [(c.x0 + c.x1) / 2, c.y1]));
+  return Math.abs(a) < 0.2 ? a : 0;
 }
 
 /** Separa as linhas de texto da etiqueta: [{ x0, y0, x1, y1, parts }]. Ignora molduras e textos em pé. */
@@ -147,7 +172,7 @@ export function textSegments({ gray, width: w, height: h }) {
   const mask = new Uint8Array(w * h);
   for (let i = 0; i < mask.length; i++) mask[i] = gray[i] < 130 ? 1 : 0;
   const comps = components(mask, w, h).list.map((c) => ({ ...c, w: c.x1 - c.x0 + 1, h: c.y1 - c.y0 + 1 }));
-  const ink = comps.filter((c) => c.area > 12 && c.w < w * 0.4 && c.h < h * 0.6);
+  const ink = comps.filter((c) => c.area > 12 && c.w < w * 0.4 && (c.h < h * 0.6 || (c.h < h * 0.92 && c.area > c.w * c.h * 0.25)));
   const glyphs = ink.filter((c) => c.h >= h * 0.018 && c.h >= 11 && c.w < c.h * 6 && c.h < c.w * 9).sort((a, b) => a.x0 - b.x0);
   const segs = [];
   for (const c of glyphs) {
@@ -171,7 +196,20 @@ export function textSegments({ gray, width: w, height: h }) {
     if (gap < 0 || gap > Math.min(Math.max(sa, sb) * 2.2, w * 0.085) || Math.min(sa, sb) < Math.max(sa, sb) * 0.75 || over < Math.min(a.h, b.h) * 0.6) continue;
     segs[i].parts.push(...segs[j].parts); segs.splice(j, 1); j = i;
   }
-  return segs.filter((s) => s.parts.length > 1).map((s) => {
+  // Centavos pequenos no alto, logo depois do número grande ("2" + ",99")
+  const last = (s) => s.parts[s.parts.length - 1];
+  const centsOf = new Map();
+  for (const big of segs) {
+    if (med(big) < h * 0.12 || big.parts.length > 3) continue;
+    const c = segs.find((s) => {
+      const gap = s.parts[0].x0 - last(big).x1, ratio = med(s) / med(big);
+      return s.parts.length === 2 && gap > -5 && gap < med(big) * 0.5 && ratio > 0.25 && ratio < 0.75
+        && Math.abs(s.parts[0].y0 - last(big).y0) < med(big) * 0.25;
+    });
+    if (c) centsOf.set(big, c);
+  }
+  const small = new Set(centsOf.values());
+  const finish = (s) => {
     const box = { x0: Math.min(...s.parts.map((c) => c.x0)), x1: Math.max(...s.parts.map((c) => c.x1)), y0: Math.min(...s.parts.map((c) => c.y0)), y1: Math.max(...s.parts.map((c) => c.y1)) };
     const size = med(s);
     // Junta vírgulas, pontos e acentos, que são pequenos demais para formar linha
@@ -180,6 +218,10 @@ export function textSegments({ gray, width: w, height: h }) {
       return cx > box.x0 - size * 0.2 && cx < box.x1 + size * 0.2 && cy > box.y0 - size * 0.25 && cy < box.y1 + size * 0.25 && c.h < size * 1.5;
     });
     for (const c of parts) { box.x0 = Math.min(box.x0, c.x0); box.x1 = Math.max(box.x1, c.x1); box.y0 = Math.min(box.y0, c.y0); box.y1 = Math.max(box.y1, c.y1); }
-    return { ...box, size, parts };
-  }).filter((s) => s.x1 - s.x0 > s.size * 1.1).sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
+    return { ...box, size, parts, slope: lineSlope(s.parts) };
+  };
+  return segs.filter((s) => !small.has(s) && (s.parts.length > 1 || centsOf.has(s))).map((s) => {
+    const out = finish(s);
+    return centsOf.has(s) ? { ...out, cents: finish(centsOf.get(s)) } : out;
+  }).filter((s) => s.cents || s.x1 - s.x0 > s.size * 1.1).sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
 }

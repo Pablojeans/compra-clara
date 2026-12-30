@@ -224,7 +224,7 @@ export function bestMatch(text, catalog) {
     for (const w of pt) {
       if (tt.includes(w)) { hit += 1; continue; }
       // Palavra cortada ou com erro do OCR: vale meio ponto
-      if (tt.some((t) => (t.length >= 3 && w.length >= 3 && (w.includes(t) || t.includes(w))) || (t.length >= 5 && w.length >= 5 && t.slice(0, 5) === w.slice(0, 5)))) hit += 0.5;
+      if (tt.some((t) => (t.length >= 3 && w.length >= 3 && (w.includes(t) || t.startsWith(w))) || (t.length >= 5 && w.length >= 5 && t.slice(0, 5) === w.slice(0, 5)))) hit += 0.5;
     }
     const score = hit / pt.length;
     if (score > bestScore) { best = p; bestScore = score; }

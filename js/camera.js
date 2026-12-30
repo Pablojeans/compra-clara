@@ -1,7 +1,7 @@
 // Câmera: leitura de código de barras e foto da etiqueta.
 // Tudo roda no próprio celular (sem IA e sem enviar imagens para fora).
 
-import { findLabel, straighten, textSegments } from './label.js';
+import { findLabel, straighten, textSegments, areaAbove } from './label.js';
 
 let stream = null;
 let detector = null;
@@ -179,18 +179,34 @@ export async function readLabel(video) {
   const quad = findLabel(img);
   if (!quad) return null;
   const tag = straighten(img, quad);
+  const lines = await readSegments(tag);
+  // Faixa comprida só com o preço (cartaz de oferta): o nome fica logo acima
+  if (tag.width > tag.height * 2.6) {
+    const above = straighten(img, areaAbove(quad));
+    const up = await readSegments(above);
+    lines.unshift(...up.map((l) => ({ ...l, y0: l.y0 - above.height, y1: l.y1 - above.height })));
+  }
+  return lines;
+}
+
+async function readSegments(tag) {
   const w = await warmUpOCR();
   const lines = [];
+  const read = async (s, whitelist) => {
+    await w.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: whitelist });
+    return (await w.recognize(segmentCanvas(tag, s))).data.text.trim();
+  };
   for (const s of textSegments(tag)) {
-    const canvas = segmentCanvas(tag, s);
-    const read = async (whitelist) => {
-      await w.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: whitelist });
-      return (await w.recognize(canvas)).data.text.trim();
-    };
-    let text = await read('');
-    // Linha quase só de números (preço, código de barras): lê de novo aceitando só números
-    const solid = text.replace(/\s/g, '');
-    if (!/[$/:]/.test(solid) && solid.replace(/\D/g, '').length > solid.length * 0.6) text = (await read('0123456789,')) || text;
+    let text;
+    if (s.cents) {
+      const whole = (await read(s, '0123456789')).replace(/\D/g, ''), cents = (await read(s.cents, '0123456789')).replace(/\D/g, '');
+      text = whole && cents.length === 2 ? `${whole},${cents}` : '';
+    } else {
+      text = await read(s, '');
+      // Linha quase só de números (preço, código de barras): lê de novo aceitando só números
+      const solid = text.replace(/\s/g, '');
+      if (!/[$/:]/.test(solid) && solid.replace(/\D/g, '').length > solid.length * 0.6) text = (await read(s, '0123456789,')) || text;
+    }
     if (text) lines.push({ text, height: s.size, x0: s.x0, x1: s.x1, y0: s.y0, y1: s.y1 });
   }
   return lines;
@@ -198,14 +214,16 @@ export async function readLabel(video) {
 
 /** Desenha uma linha da etiqueta sozinha, em fundo branco e no tamanho que o OCR lê melhor. */
 function segmentCanvas({ gray, width }, s) {
-  const pad = 3, w = s.x1 - s.x0 + 1 + 2 * pad, h = s.y1 - s.y0 + 1 + 2 * pad;
+  const lift = Math.ceil(Math.abs(s.slope) * (s.x1 - s.x0)); // folga para endireitar a linha
+  const pad = 3, w = s.x1 - s.x0 + 1 + 2 * pad, h = s.y1 - s.y0 + 1 + 2 * (pad + lift);
   const src = document.createElement('canvas'); src.width = w; src.height = h;
   const sctx = src.getContext('2d'); const out = sctx.createImageData(w, h);
   out.data.fill(255);
   const height = gray.length / width;
   for (const c of s.parts) {
+    const dy = Math.round(s.slope * ((c.x0 + c.x1) / 2 - (s.x0 + s.x1) / 2));
     for (let y = Math.max(0, c.y0 - 2); y <= Math.min(height - 1, c.y1 + 2); y++) for (let x = Math.max(0, c.x0 - 2); x <= Math.min(width - 1, c.x1 + 2); x++) {
-      const ox = x - s.x0 + pad, oy = y - s.y0 + pad;
+      const ox = x - s.x0 + pad, oy = y - dy - s.y0 + pad + lift;
       if (ox < 0 || oy < 0 || ox >= w || oy >= h) continue;
       const i = (oy * w + ox) * 4; out.data[i] = out.data[i + 1] = out.data[i + 2] = gray[y * width + x];
     }
