@@ -1,6 +1,8 @@
 // Câmera: leitura de código de barras e foto da etiqueta.
 // Tudo roda no próprio celular (sem IA e sem enviar imagens para fora).
 
+import { findLabel, straighten, textSegments } from './label.js';
+
 let stream = null;
 let detector = null;
 let ocrWorker = null;
@@ -111,8 +113,8 @@ export function warmUpOCR() {
   return ocrLoading;
 }
 
-/** Recorta a área da moldura, aumenta o contraste e devolve um canvas. */
-export function captureFrame(video, frameEl) {
+/** Recorta a área da moldura e devolve um canvas (com o contraste aumentado, se enhanced). */
+export function captureFrame(video, frameEl, enhanced = true) {
   const vw = video.videoWidth, vh = video.videoHeight;
   const vr = video.getBoundingClientRect();
   // object-fit: cover — calcula a escala usada para exibir o vídeo
@@ -134,7 +136,7 @@ export function captureFrame(video, frameEl) {
   c.width = Math.round(sw * k); c.height = Math.round(sh * k);
   const ctx = c.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height);
-  enhance(ctx, c.width, c.height);
+  if (enhanced) enhance(ctx, c.width, c.height);
   return c;
 }
 
@@ -157,6 +159,7 @@ function enhance(ctx, w, h) {
 /** Lê o texto do canvas e devolve linhas com a altura (tamanho da letra). */
 export async function readTag(canvas) {
   const w = await warmUpOCR();
+  await w.setParameters({ tessedit_pageseg_mode: '11', tessedit_char_whitelist: '' });
   const { data } = await w.recognize(canvas, {}, { blocks: true, text: true });
   const lines = [];
   for (const b of data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) {
@@ -164,4 +167,54 @@ export async function readTag(canvas) {
   }
   if (!lines.length && data.text) data.text.split('\n').forEach((t) => t.trim() && lines.push({ text: t.trim(), height: 0 }));
   return lines;
+}
+
+/**
+ * Leitura principal: acha a etiqueta na imagem, endireita e lê linha por linha.
+ * Devolve linhas com texto e posição, ou null se não houver etiqueta amarela.
+ */
+export async function readLabel(video) {
+  const shot = captureFrame(video, null, false);
+  const img = shot.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, shot.width, shot.height);
+  const quad = findLabel(img);
+  if (!quad) return null;
+  const tag = straighten(img, quad);
+  const w = await warmUpOCR();
+  const lines = [];
+  for (const s of textSegments(tag)) {
+    const canvas = segmentCanvas(tag, s);
+    const read = async (whitelist) => {
+      await w.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: whitelist });
+      return (await w.recognize(canvas)).data.text.trim();
+    };
+    let text = await read('');
+    // Linha quase só de números (preço, código de barras): lê de novo aceitando só números
+    const solid = text.replace(/\s/g, '');
+    if (!/[$/:]/.test(solid) && solid.replace(/\D/g, '').length > solid.length * 0.6) text = (await read('0123456789,')) || text;
+    if (text) lines.push({ text, height: s.size, x0: s.x0, x1: s.x1, y0: s.y0, y1: s.y1 });
+  }
+  return lines;
+}
+
+/** Desenha uma linha da etiqueta sozinha, em fundo branco e no tamanho que o OCR lê melhor. */
+function segmentCanvas({ gray, width }, s) {
+  const pad = 3, w = s.x1 - s.x0 + 1 + 2 * pad, h = s.y1 - s.y0 + 1 + 2 * pad;
+  const src = document.createElement('canvas'); src.width = w; src.height = h;
+  const sctx = src.getContext('2d'); const out = sctx.createImageData(w, h);
+  out.data.fill(255);
+  const height = gray.length / width;
+  for (const c of s.parts) {
+    for (let y = Math.max(0, c.y0 - 2); y <= Math.min(height - 1, c.y1 + 2); y++) for (let x = Math.max(0, c.x0 - 2); x <= Math.min(width - 1, c.x1 + 2); x++) {
+      const ox = x - s.x0 + pad, oy = y - s.y0 + pad;
+      if (ox < 0 || oy < 0 || ox >= w || oy >= h) continue;
+      const i = (oy * w + ox) * 4; out.data[i] = out.data[i + 1] = out.data[i + 2] = gray[y * width + x];
+    }
+  }
+  sctx.putImageData(out, 0, 0);
+  const k = 40 / s.size;
+  const c = document.createElement('canvas'); c.width = Math.round(w * k) + 40; c.height = Math.round(h * k) + 40;
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(src, 20, 20, w * k, h * k);
+  return c;
 }

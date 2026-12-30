@@ -34,10 +34,54 @@ function pricesIn(text) {
 }
 
 const REF_RE = /(\/\s?KG|POR\s?KG|\bKG\b|\/\s?L\b|POR\s?LITRO|\bLITRO\b|100\s?G|100\s?ML|\/\s?100|PRECO\s?POR|UNIDADE\s?DE\s?MEDIDA)/;
-const STOP_WORDS = /(OFERTA|PROMO|PRECO|PREÇO|CODIGO|COD\.|VALIDADE|LEVE|PAGUE|CADA|UNID|A PARTIR|ACIMA|ATACADO|VAREJO|R\$|EAN|SKU|DATA|ATE\s\d|VALIDO)/;
+const STOP_WORDS = /(OFERTA|PROMO|PRECO|PREÇO|CODIGO|COD\.|VALIDADE|LEVE|PAGUE|CADA|UNID|A PARTIR|ACIMA|ATACADO|VAREJO|R\$|EAN|SKU|DATA|ATE\s\d|VALIDO|PERIODO|ESTOQUE|\bLOJA\b|^COD\b|^FL\b)/;
+
+// Total de várias unidades: KIT C/ 3UN, CX C/ 72, FD C/ 12, EV C/ 2 UN
+const PACK_RE = /\b(?:KIT|CX|CAIXA|FD|FARDO|EV|EMB|PCT|PACK)\.?\s*C[\/I|]?\s*(\d{1,3})?/;
+
+function removeWhere(list, fn) { for (let i = list.length - 1; i >= 0; i--) if (fn(list[i])) list.splice(i, 1); }
+
+const eanOk = (c) => {
+  const d = c.padStart(13, '0').split('').map(Number);
+  return (10 - (d.slice(0, 12).reduce((s, n, i) => s + n * (i % 2 ? 3 : 1), 0) % 10)) % 10 === d[12];
+};
+
+/** Código de barras impresso em números. Só aceita se o dígito verificador fechar. */
+function findEAN(texts) {
+  for (const t of texts) {
+    const runs = [...(t.match(/\d{8,13}/g) || []), t.replace(/^\D*EAN\D*/, '').replace(/\s/g, '')];
+    for (const c of runs) {
+      if (!/^(\d{13}|\d{8})$/.test(c)) continue;
+      // Só códigos do Brasil (789/790): um número mal lido pode fechar a conta por acaso
+      if (/^(789|790)/.test(c) && eanOk(c)) return c;
+      // Produto brasileiro começa com 789: corrige um 8 que saiu parecido com 3, 5 ou 6
+      const br = c.replace(/^7[0356]9/, '789');
+      if (c.length === 13 && br !== c && eanOk(br)) return br;
+    }
+  }
+  return null;
+}
+
+/** Etiqueta com colunas ATACADO e VAREJO. Retorna { retail, promo } ou null. */
+function findWholesale(L, prices, all, packLines) {
+  if (/ATACADO\s*E\s*VAREJO/.test(all)) return null;
+  const atac = L.find((l) => /ATAC/.test(l.norm)), varejo = L.find((l) => /VAREJO/.test(l.norm));
+  if (!atac || !varejo) return null;
+  const main = prices.filter((p) => !p.ref).sort((a, b) => b.height - a.height).slice(0, 2);
+  // Só um dos dois preços foi lido: melhor não arriscar o preço errado
+  if (main.length < 2) return { retail: null, promo: null };
+  let [w, r] = main;
+  if (atac !== varejo && atac.x0 != null && w.x != null) {
+    const mid = (l) => (l.x0 + l.x1) / 2;
+    if ((w.x - r.x) * (mid(atac) - mid(varejo)) < 0) [w, r] = [r, w];
+  } else if (w.value > r.value) [w, r] = [r, w];
+  const m = all.match(/(?:PARTIR\s*DE|ACIMA\s*DE)\s*:?\s*(\d{1,3})/);
+  const n = Number(m?.[1] || packLines.find((k) => /KIT/.test(k[0]) && k[1])?.[1] || 0);
+  return { retail: r.value, promo: n >= 2 && w.value < r.value ? { type: 'apartir', n, price: round(w.value) } : null };
+}
 
 /**
- * lines: Array<string | { text: string, height?: number }>
+ * lines: Array<string | { text, height?, x0?, x1?, y0?, y1? }>
  * catalog (opcional): lista de produtos { id, name } para achar o nome.
  * Retorna { name, product, barcode, mode, unitPrice, promo, prices }.
  */
@@ -48,20 +92,29 @@ export function parseTag(lines, catalog = []) {
     .filter((l) => l.norm);
   const all = L.map((l) => l.norm).join(' \n ');
 
-  // Código de barras impresso (EAN-13 / EAN-8)
-  const ean = (all.match(/\b(\d{13}|\d{8})\b/) || [])[1] || null;
+  const ean = findEAN(L.map((l) => l.norm));
 
   // Preços de cada linha, separando os de referência (por kg/L)
   const prices = [];
   L.forEach((l, li) => {
     for (const p of pricesIn(l.norm)) {
       const around = l.norm.slice(Math.max(0, p.index - 18), p.end + 10);
-      prices.push({ ...p, line: li, height: l.height || 0, ref: REF_RE.test(around), lineText: l.norm });
+      prices.push({ ...p, line: li, height: l.height || 0, ref: REF_RE.test(around), pack: PACK_RE.test(l.norm.slice(0, p.index)), x: l.x0 != null ? (l.x0 + l.x1) / 2 : null, lineText: l.norm });
     }
   });
 
+  // Total de kit, caixa ou embalagem ("KIT C/ 3UN R$ 8,97") não é o preço do produto,
+  // nem os valores em letra bem menor que a do preço principal.
+  const packLines = L.map((l) => l.norm).map((t) => t.match(PACK_RE)).filter(Boolean);
+  if (prices.some((p) => !p.pack)) removeWhere(prices, (p) => p.pack);
+  const tallest = Math.max(0, ...prices.filter((p) => !p.ref).map((p) => p.height));
+  if (tallest) removeWhere(prices, (p) => !p.ref && p.height < tallest * 0.5 && !/LEVE|LEVANDO|PARTIR|ACIMA|POR|CADA/.test(p.lineText));
+
   let promo = null;
   const used = new Set();
+
+  // Etiqueta de atacarejo: um preço no ATACADO (a partir de N un) e outro no VAREJO
+  const wholesale = findWholesale(L, prices, all, packLines);
 
   // Leve N pague M
   let m = all.match(/LEVE\s*(\d{1,2})\s*(?:UN\w*\s*)?PAGUE\s*(\d{1,2})/);
@@ -69,8 +122,8 @@ export function parseTag(lines, catalog = []) {
 
   // Leve N por R$ X  |  N por R$ X  |  N un. R$ X  | levando N ... R$ X  | a partir de N ... R$ X
   let promoN = null, promoPrice = null, promoKind = null;
-  if (!promo) {
-    const re = /(LEVE|LEVANDO|A PARTIR DE|APARTIR DE|ACIMA DE|NA COMPRA DE|COMPRANDO)?\s*(\d{1,2})\s*(?:UN\w*|UNIDADES|PCS|PECAS|ITENS)?\.?\s*(?:POR|=|E|SAI|SAEM|:|-)?\s*(?:A|POR)?\s*(?:R\s?\$\s*)?(\d{1,4})\s?[,.]\s?(\d{2})(?!\d)(\s*(CADA|\/\s?UN|A UNIDADE|UN\b))?/g;
+  if (!promo && !wholesale) {
+    const re = /(LEVE|LEVANDO|A PARTIR DE|APARTIR DE|ACIMA DE|NA COMPRA DE|COMPRANDO)?:?\s*(\d{1,2})\s*(?:UN\w*|UNIDADES|PCS|PECAS|ITENS)?\.?\s*(?:POR|=|E|SAI|SAEM|:|-)?\s*(?:A|POR)?\s*(?:R\s?\$\s*)?(\d{1,4})\s?[,.]\s?(\d{2})(?!\d)(\s*(CADA|\/\s?UN|A UNIDADE|UN\b))?/g;
     let r;
     while ((r = re.exec(all))) {
       const kw = r[1];
@@ -117,6 +170,7 @@ export function parseTag(lines, catalog = []) {
       : { type: 'leve', n: promoN, price: promoPrice };
     if (unitPrice == null) unitPrice = promoPrice;
   }
+  if (wholesale) { unitPrice = wholesale.retail; promo = wholesale.promo; mode = 'un'; }
   if (promo && promo.type === 'pague' && unitPrice == null && prices.length) unitPrice = prices[0].value;
 
   // Nome: linhas com bastante letra e sem preço/palavras de etiqueta
@@ -127,6 +181,13 @@ export function parseTag(lines, catalog = []) {
     if (STOP_WORDS.test(l.norm)) return false;
     return letters / l.norm.replace(/\s/g, '').length > 0.6;
   });
+  if (nameLines.some((l) => l.x0 != null)) {
+    // Com a posição das linhas: o nome é o texto maior acima do preço
+    const priceTop = Math.min(Infinity, ...L.filter((l) => l.height === tallest && pricesIn(l.norm).length).map((l) => l.y0));
+    removeWhere(nameLines, (l) => l.y0 > priceTop);
+    const big = Math.max(0, ...nameLines.map((l) => l.height));
+    removeWhere(nameLines, (l) => l.height < big * 0.6);
+  }
   const rawName = nameLines.slice(0, 2).map((l) => l.norm).join(' ').replace(/[^A-Z0-9 ,.\-]/g, '').replace(/\s+/g, ' ').trim();
   const product = rawName ? bestMatch(rawName, catalog) : null;
 
