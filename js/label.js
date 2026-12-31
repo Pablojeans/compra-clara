@@ -1,4 +1,4 @@
-// Acha a etiqueta amarela na imagem, endireita e separa as linhas de texto.
+// Acha a etiqueta (amarela ou branca) na imagem, endireita e separa as linhas de texto.
 // Só contas sobre os pixels: roda no próprio celular, sem IA.
 // Imagens aqui são { data: RGBA, width, height } (o mesmo formato de ImageData).
 
@@ -89,13 +89,76 @@ export function findLabel(img) {
     area /= 2;
     const fill = c.area / area;
     if (!(fill > 0.55 && fill < 1.25)) continue; // não tem forma de etiqueta
-    // A moldura da tela fica um pouco acima do meio
-    const cx = (c.x0 + c.x1) / 2 / w - 0.5, cy = (c.y0 + c.y1) / 2 / h - 0.45;
     const edge = c.x0 <= 1 || c.x1 >= w - 2 || c.y0 <= 1 || c.y1 >= h - 2;
-    const score = area * Math.max(0.05, 1 - 1.6 * Math.hypot(cx, cy)) * (edge ? 0.25 : 1);
+    const score = area * centrality(c, w, h) * (edge ? 0.25 : 1);
     if (score > bestScore) { bestScore = score; best = q; }
   }
-  return best && best.map(([x, y]) => [x * step, y * step]);
+  return best && Object.assign(best.map(([x, y]) => [x * step, y * step]), { score: bestScore });
+}
+
+/** 1 no centro da moldura da tela (um pouco acima do meio da imagem), perto de 0 nas bordas. */
+function centrality(c, w, h) {
+  return Math.max(0.05, 1 - 1.6 * Math.hypot((c.x0 + c.x1) / 2 / w - 0.5, (c.y0 + c.y1) / 2 / h - 0.45));
+}
+
+/**
+ * Procura a etiqueta branca mais central. Ela costuma estar cortada pelo trilho da prateleira e dobrada,
+ * então usa um retângulo em volta dela. Retorna os 4 cantos ou null.
+ */
+export function findWhiteLabel(img) {
+  const step = Math.max(1, Math.round(img.width / 360));
+  const w = Math.floor(img.width / step), h = Math.floor(img.height / step);
+  const at = (x, y) => (y * step * img.width + x * step) * 4;
+  // O branco é relativo à luz da foto
+  const hist = new Uint32Array(256);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = at(x, y); hist[Math.max(img.data[i], img.data[i + 1], img.data[i + 2])]++; }
+  let light = 255;
+  for (let n = 0; light > 0 && n < w * h * 0.03; light--) n += hist[light];
+  const mask = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = at(x, y), r = img.data[i], g = img.data[i + 1], b = img.data[i + 2], max = Math.max(r, g, b);
+    // Bege da prateleira tem menos azul que vermelho; papel branco não
+    if (max > light * 0.55 && max - Math.min(r, g, b) < 0.2 * max && b >= r * 0.97) mask[y * w + x] = 1;
+  }
+  // Apaga riscos finos (brilho do trilho), que ligariam a etiqueta ao resto
+  const thin = new Uint8Array(w * h);
+  for (let y = 2; y < h - 2; y++) for (let x = 0; x < w; x++) {
+    const p = y * w + x;
+    if (mask[p] && mask[p - w] && mask[p + w] && mask[p - 2 * w] && mask[p + 2 * w]) thin[p] = 1;
+  }
+  const { list } = components(thin, w, h);
+  let best = null, bestScore = 0;
+  for (const c of list) {
+    const cw = c.x1 - c.x0 + 1, ch = c.y1 - c.y0 + 1;
+    if (c.area < w * h * 0.008 || cw < w * 0.2 || c.area < cw * ch * 0.2) continue;
+    const score = c.area * centrality(c, w, h);
+    if (score > bestScore) { bestScore = score; best = c; }
+  }
+  if (!best) return null;
+  // Junta as partes que o trilho separou, logo acima ou abaixo
+  const box = { ...best }, high = best.y1 - best.y0;
+  for (let again = true; again;) {
+    again = false;
+    for (const c of list) {
+      if (c.done || c === best || c.area < best.area * 0.02) continue;
+      const over = Math.min(c.x1, box.x1) - Math.max(c.x0, box.x0), gap = Math.max(c.y0 - box.y1, box.y0 - c.y1);
+      if (over < (c.x1 - c.x0) * 0.7 || gap > high * 0.15) continue;
+      c.done = true; again = true;
+      box.y0 = Math.min(box.y0, c.y0); box.y1 = Math.max(box.y1, c.y1); box.x0 = Math.min(box.x0, c.x0); box.x1 = Math.max(box.x1, c.x1);
+    }
+  }
+  const x0 = (box.x0 - 3) * step, x1 = (box.x1 + 3) * step, y0 = (box.y0 - 4) * step, y1 = (box.y1 + 4) * step;
+  return Object.assign([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], { score: bestScore });
+}
+
+/** Gira o retângulo para acompanhar a inclinação do texto já separado em linhas. */
+export function followText(quad, segments) {
+  const slopes = segments.filter((s) => s.parts.length >= 7 && s.slope).map((s) => s.slope).sort((a, b) => a - b);
+  if (!slopes.length) return quad;
+  const angle = Math.atan(slopes[Math.floor(slopes.length / 2)]), cos = Math.cos(angle), sin = Math.sin(angle);
+  if (Math.abs(angle) < 0.008) return quad;
+  const cx = (quad[0][0] + quad[2][0]) / 2, cy = (quad[0][1] + quad[2][1]) / 2;
+  return quad.map(([x, y]) => [cx + (x - cx) * cos - (y - cy) * sin, cy + (x - cx) * sin + (y - cy) * cos]);
 }
 
 /** Coeficientes que levam o quadrado unitário (u, v) aos 4 cantos na foto. */
@@ -124,6 +187,11 @@ export function straighten(img, quad, width = 1400) {
     const x2 = Math.min(img.width - 1, ix + 1), y2 = Math.min(img.height - 1, iy + 1);
     g[y * width + x] = (lum(ix, iy) * (1 - fx) + lum(x2, iy) * fx) * (1 - fy) + (lum(ix, y2) * (1 - fx) + lum(x2, y2) * fx) * fy;
   }
+  return { gray: normalizeInk(g.slice(), width, height), raw: g, width, height };
+}
+
+/** Compensa sombra e brilho: devolve cinza com 0 = tinta e 255 = papel. Altera g. */
+function normalizeInk(g, width, height) {
   // Cor do papel em cada região: o ponto mais claro da vizinhança, suavizado
   const bs = 20, bw = Math.ceil(width / bs), bh = Math.ceil(height / bs);
   let bg = new Float32Array(bw * bh);
@@ -149,7 +217,35 @@ export function straighten(img, quad, width = 1400) {
   ink = Math.min(0.62, Math.max(0.2, ink / 255));
   const gray = new Uint8ClampedArray(width * height);
   for (let i = 0; i < gray.length; i++) gray[i] = (g[i] - ink) / (0.86 - ink) * 255;
-  return { gray, width, height };
+  return gray;
+}
+
+/** Quadros escuros com letra branca dentro da etiqueta, já invertidos: [{ gray, width, height, x, y }]. */
+export function darkPanels({ raw, width: w, height: h }) {
+  const k = 4, sw = Math.floor(w / k), sh = Math.floor(h / k);
+  const sorted = Float32Array.from({ length: sw * sh }, (_, i) => raw[Math.floor(i / sw) * k * w + (i % sw) * k]).sort();
+  const paper = sorted[Math.floor(sorted.length * 0.85)];
+  const mask = new Uint8Array(sw * sh);
+  for (let i = 0; i < mask.length; i++) mask[i] = raw[Math.floor(i / sw) * k * w + (i % sw) * k] < paper * 0.5 ? 1 : 0;
+  const out = [];
+  const { list, map } = components(mask, sw, sh);
+  for (const c of list) {
+    const cw = c.x1 - c.x0 + 1, ch = c.y1 - c.y0 + 1;
+    if (cw < sw * 0.12 || ch < sh * 0.06 || c.area < cw * ch * 0.45) continue;
+    // Descarta fundo escuro em volta da etiqueta
+    if (cw > sw * 0.9 || (c.x0 <= 1 && c.y0 <= 1) || (c.x1 >= sw - 2 && c.y0 <= 1)) continue;
+    // Limites do quadro: linhas e colunas em que ele é a maior parte (ignora molduras coladas nele)
+    const rows = [], cols = [];
+    for (let y = c.y0; y <= c.y1; y++) { let n = 0; for (let x = c.x0; x <= c.x1; x++) n += map[y * sw + x] === c.id ? 1 : 0; if (n > cw * 0.3) rows.push(y); }
+    for (let x = c.x0; x <= c.x1; x++) { let n = 0; for (let y = c.y0; y <= c.y1; y++) n += map[y * sw + x] === c.id ? 1 : 0; if (n > ch * 0.3) cols.push(x); }
+    if (!rows.length || !cols.length) continue;
+    const x = cols[0] * k + 2, y = rows[0] * k + 2, width = cols[cols.length - 1] * k - x, height = rows[rows.length - 1] * k - y;
+    if (width < 40 || height < 20) continue;
+    const g = new Float32Array(width * height);
+    for (let yy = 0; yy < height; yy++) for (let xx = 0; xx < width; xx++) g[yy * width + xx] = 255 - raw[(y + yy) * w + x + xx];
+    out.push({ gray: normalizeInk(g, width, height), width, height, x, y });
+  }
+  return out;
 }
 
 /** Área logo acima da etiqueta (em cartazes, o nome do produto fica fora da faixa amarela). */
@@ -168,12 +264,13 @@ function lineSlope(parts) {
 }
 
 /** Separa as linhas de texto da etiqueta: [{ x0, y0, x1, y1, parts }]. Ignora molduras e textos em pé. */
-export function textSegments({ gray, width: w, height: h }) {
+export function textSegments({ gray, width: w, height: h }, full = h) {
   const mask = new Uint8Array(w * h);
   for (let i = 0; i < mask.length; i++) mask[i] = gray[i] < 130 ? 1 : 0;
   const comps = components(mask, w, h).list.map((c) => ({ ...c, w: c.x1 - c.x0 + 1, h: c.y1 - c.y0 + 1 }));
-  const ink = comps.filter((c) => c.area > 12 && c.w < w * 0.4 && (c.h < h * 0.6 || (c.h < h * 0.92 && c.area > c.w * c.h * 0.25)));
-  const glyphs = ink.filter((c) => c.h >= h * 0.018 && c.h >= 11 && c.w < c.h * 6 && c.h < c.w * 9).sort((a, b) => a.x0 - b.x0);
+  const frame = (c) => c.h > full * 0.06 && c.area < c.w * c.h * 0.12; // canto ou lado de moldura, não letra
+  const ink = comps.filter((c) => c.area > 12 && !frame(c) && c.w < w * 0.4 && (c.h < h * 0.6 || (c.h < h * 0.92 && c.area > c.w * c.h * 0.25)));
+  const glyphs = ink.filter((c) => c.h >= full * 0.018 && c.h >= 11 && c.w < c.h * 6 && c.h < c.w * 9).sort((a, b) => a.x0 - b.x0);
   const segs = [];
   for (const c of glyphs) {
     let best = null, bestGap = Infinity;
@@ -200,7 +297,7 @@ export function textSegments({ gray, width: w, height: h }) {
   const last = (s) => s.parts[s.parts.length - 1];
   const centsOf = new Map();
   for (const big of segs) {
-    if (med(big) < h * 0.12 || big.parts.length > 3) continue;
+    if (med(big) < full * 0.12 || big.parts.length > 3) continue;
     const c = segs.find((s) => {
       const gap = s.parts[0].x0 - last(big).x1, ratio = med(s) / med(big);
       return s.parts.length === 2 && gap > -5 && gap < med(big) * 0.5 && ratio > 0.25 && ratio < 0.75
@@ -215,7 +312,8 @@ export function textSegments({ gray, width: w, height: h }) {
     // Junta vírgulas, pontos e acentos, que são pequenos demais para formar linha
     const parts = ink.filter((c) => {
       const cx = (c.x0 + c.x1) / 2, cy = (c.y0 + c.y1) / 2;
-      return cx > box.x0 - size * 0.2 && cx < box.x1 + size * 0.2 && cy > box.y0 - size * 0.25 && cy < box.y1 + size * 0.25 && c.h < size * 1.5;
+      return cx > box.x0 - size * 0.2 && cx < box.x1 + size * 0.2 && cy > box.y0 - size * 0.25 && cy < box.y1 + size * 0.25 && c.h < size * 1.5
+        && !(size > full * 0.12 && c.h > size * 0.5 && c.h > c.w * 9); // pedaço de moldura, não letra
     });
     for (const c of parts) { box.x0 = Math.min(box.x0, c.x0); box.x1 = Math.max(box.x1, c.x1); box.y0 = Math.min(box.y0, c.y0); box.y1 = Math.max(box.y1, c.y1); }
     return { ...box, size, parts, slope: lineSlope(s.parts) };
