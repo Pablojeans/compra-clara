@@ -25,7 +25,7 @@ const ICON = {
   pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
 };
 
-const APP_VERSION = '16';
+const APP_VERSION = '17';
 let tab = 'inicio';
 
 // ================= Navegação =================
@@ -425,7 +425,7 @@ $('#sheet-backdrop').addEventListener('click', closeSheet);
 
 /**
  * Folha para adicionar/editar item.
- * opts: { item (edição), product, name, unitPrice, mode, promo, barcode, qty }
+ * opts: { item (edição), product, name, unitPrice, mode, promo, barcode, qty, options (preços lidos na etiqueta) }
  */
 function openItemSheet(opts) {
   const t = S.currentTrip(); if (!t) return;
@@ -447,6 +447,8 @@ function openItemSheet(opts) {
   openSheet(`
     <h3>${editing ? 'Editar item' : 'Adicionar item'}</h3>
     <p class="sub">${esc(t.store)}${st.barcode ? ' · código ' + esc(st.barcode) : ''}</p>
+    ${opts.options?.length > 1 ? `<label class="f">Preços na etiqueta</label>
+    <div class="tag-prices" id="i-opts">${opts.options.map((o, i) => `<button data-o="${i}" class="${i ? '' : 'on'}"><small>${esc(o.label)}</small><b>${fmt(o.price)}</b></button>`).join('')}</div>` : ''}
     <label class="f">Produto</label>
     <input id="i-name" class="input" autocomplete="off" placeholder="Digite arroz, leite, banana…" value="${esc(st.name)}">
     <div id="i-sug" class="suggest" hidden></div>
@@ -508,6 +510,16 @@ function openItemSheet(opts) {
       $$('#i-promo button', sh).forEach((x) => x.classList.toggle('on', x === b));
       $('#i-promo-f', sh).hidden = promoType === 'none';
       $('#i-pv-l', sh).textContent = promoType === 'pague' ? 'Pague (un)' : promoType === 'apartir' ? 'Preço de cada' : 'Por (R$ total)';
+      recalc();
+    }));
+
+    // Preços lidos na etiqueta: o normal já vem marcado; tocar em outro troca o preço
+    $$('#i-opts button', sh).forEach((b) => b.addEventListener('click', () => {
+      const o = opts.options[b.dataset.o];
+      $$('#i-opts button', sh).forEach((x) => x.classList.toggle('on', x === b));
+      $('#i-price', sh).value = numIn((o.member ? o.price : opts.unitPrice).toFixed(2));
+      $('#i-promo [data-p="' + (o.member ? 'none' : pt) + '"]', sh).click();
+      $('#i-qty', sh).value = o.qty || 1;
       recalc();
     }));
 
@@ -930,9 +942,9 @@ $('#cam-shutter').addEventListener('click', async () => {
   hint('Lendo a etiqueta…');
   try {
     const video = $('#cam-video');
-    const label = await Cam.readLabel(video);
+    const label = await Cam.readLabel(video, (lines) => !!parseTag(lines).unitPrice);
     let r = parseTag(label || [], S.products());
-    // Sem etiqueta amarela na imagem: lê a área da moldura
+    // Não achou a etiqueta na imagem: lê a área da moldura
     if (!r.unitPrice) r = parseTag(await Cam.readTag(Cam.captureFrame(video, $('#cam-frame'))), S.products());
     if (!r.unitPrice) {
       // Etiqueta fora da moldura? Tenta a imagem inteira
@@ -943,7 +955,7 @@ $('#cam-shutter').addEventListener('click', async () => {
     const barcode = pendingBarcode || r.barcode;
     const product = pendingProduct || (r.barcode && S.productByBarcode(r.barcode)) || r.product;
     closeCam();
-    if (r.unitPrice && product) {
+    if (r.unitPrice && product && r.options.length < 2) {
       // Leitura completa: adiciona direto e oferece editar
       const t = S.currentTrip();
       const item = { productId: product.id, name: product.name, mode: r.mode === 'kg' ? 'kg' : product.mode, unitPrice: r.unitPrice, qty: 1, promo: r.promo, weight: '' };
@@ -955,8 +967,8 @@ $('#cam-shutter').addEventListener('click', async () => {
         { label: 'Editar', fn: () => { const it = S.currentTrip().items.find((x) => x.productId === product.id); if (it) openItemSheet({ item: it }); } },
       ]);
     } else {
-      // Faltou algo: abre o formulário já preenchido com o que foi lido
-      openItemSheet({ product, name: product ? undefined : r.name, unitPrice: r.unitPrice, mode: r.mode, promo: r.promo, barcode });
+      // Faltou algo ou há mais de um preço: abre o formulário já preenchido com o que foi lido
+      openItemSheet({ product, name: product ? undefined : r.name, unitPrice: r.unitPrice, mode: r.mode, promo: r.promo, barcode, options: r.options });
       if (!r.unitPrice) toast('Não consegui ler o preço. Confira e digite.');
     }
   } catch (e) {

@@ -294,3 +294,10 @@ h2 { font-size: 22px; font-weight: 800; letter-spacing: .2px; }
 .hbars li.cur span { color: var(--ink-strong); font-weight: 700; }
 
 
+
+/* Preços lidos na etiqueta */
+.tag-prices { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+.tag-prices button { padding: 9px 10px; text-align: left; border-radius: 14px 14px 14px 3px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.tag-prices small { display: block; font-size: 12px; color: var(--muted); }
+.tag-prices b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.tag-prices button.on { background: var(--olive-soft); border-color: var(--olive); color: var(--ink-strong); }
